@@ -100,6 +100,49 @@ This app only checks what can be judged reliably while you lift. For everything 
 | Result | spoken corrections and a short summary | a score out of 100 per rep, what to fix first, and a coached video |
 | Remembers | nothing | your progress over time |
 
+## How it works
+
+The tracking is done by [MediaPipe Pose](https://github.com/google-ai-edge/mediapipe), an open-source library from Google. It only says where
+your joints are in each picture. Counting reps, timing them and deciding what to say is this app's own code.
+
+```
+picture → MediaPipe → 33 body points → angles → movement curve → reps → checks → advice
+```
+
+1. **Finding the body.** Two small neural networks work together. A *detector* finds where the person is; it is only needed at the start, or
+   when the person was lost. A *landmark model* then places 33 points, such as shoulder, elbow, hip and knee, each with a position and how
+   visible it is. Where to look in the next picture follows from the points in the last one, which is what makes it fast. Both networks come
+   trained from Google; nothing was trained for this project.
+2. **Points become angles.** Plain geometry: the elbow angle comes from shoulder, elbow and wrist, the depth of a squat from the slope of
+   the line from hip to knee.
+3. **Angles become reps.** Over time a set looks like a row of waves, and each wave is a rep. Waves that are too small, or in the wrong
+   position, are ignored, such as putting the weight down.
+4. **Reps become advice.** Each rep is measured against limits, such as "thighs level" or "lower for at least 1 second".
+
+[formcoach](https://github.com/SathArun/formcoach) does the same in Python on your computer. MediaPipe's core is written in C++ and its
+networks are data files, so Python and JavaScript get the same 33 points in the same order. The ideas carry over; the code is written
+separately for each. The big difference is that formcoach sees the whole video, while the phone only knows the past:
+
+| | formcoach (Python) | formcoach live (JavaScript) |
+|---|---|---|
+| MediaPipe runs as | compiled C++ code inside a Python package | WebAssembly in the browser, with the network on the graphics chip |
+| Model | heavy: slower, most accurate | full: lighter, fast enough to use live |
+| Speed | minutes per video, split over processor cores | about 29 pictures a second on an iPhone 16 Pro Max |
+| Removing jitter | uses the pictures before and after each moment | only knows the past, so it lags very slightly |
+| Finding reps | looks at the whole curve, then picks the turning points | follows start, out and back, and decides while you move |
+| Result | a score per rep, distances in cm, a coached video | one short spoken correction per rep |
+| Also uses | NumPy and SciPy for the maths, OpenCV and FFmpeg for video | the browser's camera, voice, sound and recording; no framework |
+
+What took the most care here:
+
+- **Deciding live.** The app has to be sure a rep is over before it speaks, but quick enough to help with the next one.
+- **Hidden joints.** On the incline press the dumbbell covers the wrist and the elbow angle jumps around, so the app follows the height of the
+  hand instead.
+- **No connection, no leaks.** The phone keeps a copy of the model and the code, so it works offline, and the page may not connect to any
+  other address.
+- **Checking.** The phone's model was run on real videos, and the reps and times were compared with formcoach's. That shows how well the two
+  agree, not that either agrees with a trainer.
+
 ## Development
 
 There is nothing to build. `python -m http.server` in this folder, then open `http://localhost:8000`. `npm test` runs the tests, which use a
