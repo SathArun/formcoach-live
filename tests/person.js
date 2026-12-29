@@ -8,7 +8,7 @@ export function person({ lean = 0, bend = 0, arm = 0 }) {
   const shoulder = { x: hip.x + 200 * Math.sin(rad(lean)), y: hip.y - 200 * Math.cos(rad(lean)) };
   const elbow = { x: shoulder.x + 120 * Math.sin(rad(arm)), y: shoulder.y + 120 * Math.cos(rad(arm)) };
   const wrist = { x: elbow.x + 110 * Math.sin(rad(arm + bend)), y: elbow.y + 110 * Math.cos(rad(arm + bend)) };
-  for (const [n, p] of [[11, shoulder], [13, elbow], [15, wrist]]) for (const side of [0, 1]) points[n + side] = { ...p, visibility: 0.9 - 0.3 * side };
+  for (const [n, p] of [[11, shoulder], [13, elbow], [15, wrist], [17, wrist], [19, wrist]]) for (const side of [0, 1]) points[n + side] = { ...p, visibility: 0.9 - 0.3 * side };
   return points;
 }
 
@@ -26,3 +26,16 @@ export function film(parts, pose, { fps = 30, start = 0, from = 0 } = {}) {
 }
 
 export const times = (n, parts) => Array.from({ length: n }, () => parts).flat();
+
+/** The same person in a push-up, facing right. `down` bends the elbow, `sag` lowers the hips by this many percent of the body. */
+export function plank({ down = 0, sag = 0 }) {
+  const points = person({ lean: 80, bend: down }), shoulder = points[11], hip = points[23];
+  const dx = hip.x - shoulder.x, dy = hip.y - shoulder.y, knee = { x: hip.x + 0.9 * dx, y: hip.y + 0.9 * dy }, ankle = { x: hip.x + 1.8 * dx, y: hip.y + 1.8 * dy };
+  const drop = (sag / 100) * 2.8 * Math.hypot(dx, dy);
+  for (const side of [0, 1]) {
+    points[23 + side] = { ...hip, y: hip.y + drop };
+    points[25 + side] = { ...knee, y: knee.y + 0.5 * drop, visibility: 0.9 };
+    points[27 + side] = { ...ankle, visibility: 0.9 };
+  }
+  return points;
+}

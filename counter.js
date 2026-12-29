@@ -3,17 +3,18 @@
 // Everything is measured from how far the body is from the position a rep starts in: the bend of the elbow, or for the deadlift
 // the lean of the torso. A rep goes away from that position ("out") and comes back.
 
-const EAR = 7, SHOULDER = 11, ELBOW = 13, WRIST = 15, HIP = 23, KNEE = 25, ANKLE = 27; // left; the right one is the next number
+const EAR = 7, SHOULDER = 11, ELBOW = 13, WRIST = 15, PINKY = 17, INDEX = 19, HIP = 23, KNEE = 25, ANKLE = 27; // left; the right one is the next number
 
 // `ready`: the body is where a rep can start. `over`: where it can end, less strict because the last rep often runs into putting the
 // weight down. `swing`: degrees the torso may move; without it the torso is meant to move, or swinging is no issue.
-// `elbow`: degrees the upper arm may move against the torso.
+// `elbow`: degrees the upper arm may move against the torso. `hold`: seconds to stop at the top. `hips`: how far they may sag, in percent of
+// the length of the body.
 export const EXERCISES = {
-  curl: { name: "Bicep curl", target: 1.5, lowers: "back", least: 40, swing: 8, elbow: 20, ready: (b) => b.lean < 35 && b.bend < 60, over: (b) => b.bend < 70 },
-  row: { name: "One-arm row", target: 1.5, lowers: "back", least: 40, swing: 14, ready: (b) => b.lean > 35 && b.bend < 70, over: (b) => b.bend < 80 },
+  curl: { name: "Bicep curl", target: 1.5, lowers: "back", least: 40, swing: 8, elbow: 20, hold: 0.35, ready: (b) => b.lean < 35 && b.bend < 60, over: (b) => b.bend < 70 },
+  row: { name: "One-arm row", lean: true, target: 1.5, lowers: "back", least: 40, swing: 14, hold: 0.35, ready: (b) => b.lean > 35 && b.bend < 70, over: (b) => b.bend < 80 },
   rdl: { name: "Romanian deadlift", target: 1.5, lowers: "out", least: 25, ready: (b) => b.lean < 30 && b.bend < 60, over: (b) => b.lean < 35 },
   triceps: { name: "Triceps extension", target: 1.5, lowers: "out", least: 40, swing: 8, ready: (b) => b.lean < 45 && b.bend < 70 && b.handsUp, over: (b) => b.bend < 80 && b.handsUp },
-  pushup: { name: "Push-up", target: 1.0, lowers: "out", least: 40, ready: (b) => b.lean > 50 && b.bend < 60, over: (b) => b.lean > 45 && b.bend < 70 },
+  pushup: { name: "Push-up", target: 1.0, lowers: "out", least: 40, hips: 5, ready: (b) => b.lean > 50 && b.bend < 60, over: (b) => b.lean > 45 && b.bend < 70 },
 };
 
 const SMOOTH = 0.06; // seconds
@@ -31,6 +32,9 @@ const REST = 0.5; // seconds: after a longer pause, moving on is no longer the s
 const FIRST = 3; // the first reps, which show how far this person goes
 const SHORT = 0.2; // part of the movement that may be missing
 
+const TOP = 0.04; // part of the torso length: this close to its highest point the hand is still at the top
+const STEADY = 0.07; // seconds to both sides over which the height of the hand is averaged
+
 const middle = (list) => [...list].sort((a, b) => a - b)[list.length >> 1];
 
 const between = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
@@ -44,6 +48,13 @@ function angle(a, b, c) {
 /** Direction from the hip to the shoulder in degrees: 0 = upright, positive = to the right. */
 const tilt = (hip, shoulder) => (Math.atan2(shoulder.x - hip.x, hip.y - shoulder.y) * 180) / Math.PI;
 
+/** How far the hip is below the line from shoulder to ankle, in percent of its length. */
+function sag(shoulder, hip, ankle) {
+  const x = ankle.x - shoulder.x, y = ankle.y - shoulder.y, length = Math.hypot(x, y);
+  if (ankle.visibility < 0.5 || Math.abs(x) < 0.5 * length) return 0; // not lying: there is no below
+  return (100 * ((hip.y - shoulder.y) * Math.abs(x) - (hip.x - shoulder.x) * y * Math.sign(x))) / length ** 2;
+}
+
 /** The body as this app sees it. `points` are the 33 points of MediaPipe in pixels, `side` is 0 (left) or 1 (right). */
 export function posture(points, side) {
   const at = (n) => points[n + side], shoulder = at(SHOULDER), hip = at(HIP);
@@ -53,6 +64,9 @@ export function posture(points, side) {
     handsUp: at(WRIST).y < shoulder.y,
     tilt: tilt(hip, shoulder),
     arm: angle(at(ELBOW), shoulder, hip),
+    hand: -(at(WRIST).y + at(PINKY).y + at(INDEX).y) / 3,
+    torso: Math.hypot(shoulder.x - hip.x, shoulder.y - hip.y),
+    sag: sag(shoulder, hip, at(ANKLE)),
     // Both sides together: pulling with one arm turns the shoulders, which is not swinging.
     tiltBoth: tilt(between(points[HIP], points[HIP + 1]), between(points[SHOULDER], points[SHOULDER + 1])),
   };
@@ -66,7 +80,7 @@ export class Counter {
     this.lookingAt = 0; // above 0: the right side is seen better
     this.raw = [];
     this.path = []; // [time, value] since the last rep ended
-    this.tilts = []; // [time, tilt of the torso, upper arm against the torso] of the last few seconds
+    this.tilts = []; // [time, tilt of the torso, upper arm against the torso, sag of the hips, height of the hand, length of the torso] of the last few seconds
     this.value = null;
     this.lowered = 0; // seconds, of the latest lowering
     this.lowering = null; // the lowering that is going on now, see watch
@@ -89,7 +103,7 @@ export class Counter {
     if (Number.isNaN(now)) return null;
     this.raw = [...this.raw.slice(-2), now];
     const clean = middle(this.raw); // one wrong picture does not count
-    this.tilts.push([t, this.exercise === "row" ? Math.abs(body.tiltBoth) : body.tilt, body.arm]);
+    this.tilts.push([t, this.exercise === "row" ? Math.abs(body.tiltBoth) : body.tilt, body.arm, body.sag, body.hand, body.torso]);
     const passed = t - (this.t ?? t);
     this.t = t;
     this.value = this.value === null || passed > 1 ? clean : this.value + (clean - this.value) * (1 - Math.exp(-passed / SMOOTH));
@@ -177,19 +191,42 @@ export class Counter {
     rep.missing = this.missing(rep);
     rep.swing = this.moved(rep, 1, this.exercise === "row"); // in a row only coming up counts
     rep.elbow = this.moved(rep, 2);
+    rep.hips = this.rules.hips ? Math.max(0, ...this.calm(rep, 3)) : 0;
+    rep.hold = this.rules.hold ? this.held(rep) : 0;
     this.tilts = this.tilts.filter(([at]) => at > ended - 1);
     rep.swung = rep.swing > this.rules.swing;
     rep.drifted = rep.elbow > this.rules.elbow;
+    rep.sagged = rep.hips > this.rules.hips;
+    rep.rushed = rep.hold < this.rules.hold;
     this.reps.push(rep);
     return rep;
+  }
+
+  /** Column `which` of `tilts` during the rep, without single wrong pictures. */
+  calm({ began, ended }, which) {
+    const during = this.tilts.filter(([t]) => t >= began && t <= ended).map((row) => row[which]);
+    return during.slice(4).map((_, n) => middle(during.slice(n, n + 5)));
+  }
+
+  /** Seconds the hand stayed at its highest point. */
+  held({ began, ended }) {
+    const rows = this.tilts.filter(([t]) => t > began - 0.2 && t < ended + 0.2);
+    const height = rows.map(([t]) => {
+      const near = rows.filter(([at]) => Math.abs(at - t) <= STEADY).map((row) => row[4]).sort((a, b) => a - b);
+      const calm = near.length > 4 ? near.slice(1, -1) : near;
+      return calm.reduce((a, b) => a + b, 0) / calm.length;
+    });
+    const top = height.indexOf(Math.max(...height)), least = height[top] - TOP * middle(rows.map((row) => row[5]));
+    let first = top, last = top;
+    while (first > 0 && height[first - 1] > least) first--;
+    while (last < rows.length - 1 && height[last + 1] > least) last++;
+    return rows[last][0] - rows[first][0];
   }
 
   /** How far column `which` of `tilts` moved from where it was when the rep began, in degrees. */
   moved({ began, ended }, which, onlyLess = false) {
     const start = middle(this.tilts.filter(([t]) => Math.abs(t - began) < 0.1).map((row) => row[which]));
-    const during = this.tilts.filter(([t]) => t >= began && t <= ended).map((row) => row[which]);
-    const calm = during.slice(4).map((_, n) => middle(during.slice(n, n + 5))); // single wrong pictures do not count
-    return Math.max(0, ...calm.map((v) => (onlyLess ? start - v : Math.abs(v - start))));
+    return Math.max(0, ...this.calm({ began, ended }, which).map((v) => (onlyLess ? start - v : Math.abs(v - start))));
   }
 
   /** Where this rep fell clearly short of the first ones: "up", "down" or "". */

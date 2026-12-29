@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Counter, EXERCISES } from "../counter.js";
-import { film, person, times } from "./person.js";
+import { film, person, plank, times } from "./person.js";
 
 const POSES = {
   curl: (v) => person({ bend: v }),
@@ -131,4 +131,17 @@ test("the elbow: only on curls, and leaning back alone is not a moving elbow", (
   // The whole body tips by 25 degrees, arm included.
   assert.ok(count("curl", film(parts, (v) => person({ bend: v, lean: -0.2 * v, arm: 0.2 * v }))).reps.every((rep) => !rep.drifted && rep.swung));
   assert.ok(count("row", film([[1, 0], ...reps("row", 4, 1), [0.5, 0]], (v) => person({ lean: 70, bend: v, arm: -0.7 * v }))).reps.every((rep) => !rep.drifted));
+});
+
+test("the hold at the top is timed", () => {
+  const set = (hold) => count("curl", film([[1, 0], ...times(4, [[0.7, 125], [hold, 125], [1.5, 0], [0.4, 0]]), [0.5, 0]], POSES.curl)).reps;
+  assert.ok(set(0).every((rep) => rep.rushed), JSON.stringify(set(0).map((rep) => rep.hold)));
+  assert.ok(set(0.6).every((rep) => !rep.rushed && rep.hold > 0.5 && rep.hold < 1.1), JSON.stringify(set(0.6).map((rep) => rep.hold)));
+});
+
+test("sagging hips are seen in a push-up, hips that are too high are not called sagging", () => {
+  const set = (sag) => count("pushup", film([[1, 0], ...reps("pushup", 4, 1), [0.5, 0]], (v) => plank({ down: v, sag: (sag * v) / 80 }))).reps;
+  assert.deepEqual(set(0).map((rep) => rep.sagged), [false, false, false, false]);
+  assert.deepEqual(set(9).map((rep) => rep.sagged), [true, true, true, true]);
+  assert.deepEqual(set(-9).map((rep) => rep.sagged), [false, false, false, false]);
 });

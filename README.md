@@ -8,7 +8,7 @@ Store. After the first set it also works without a connection.
 
 | Pick an exercise | Learn the sounds | During the set | After the set |
 |---|---|---|---|
-| <img src="docs/start.png" width="210" alt="Start screen: exercise, lowering time, Start button and what is tracked"> | <img src="docs/sounds.png" width="210" alt="The list of sounds and what each means"> | <img src="docs/set.png" width="210" alt="During a set: a large 7, Too fast: 1.1 s, Keep elbow still"> | <img src="docs/summary.png" width="210" alt="Summary: 8 reps with the lowering time of each, and which were short, swung or had a moving elbow"> |
+| <img src="docs/start.png" width="210" alt="Start screen: exercise, lowering time, Start button and what is tracked"> | <img src="docs/sounds.png" width="210" alt="The list of sounds and what each means"> | <img src="docs/set.png" width="210" alt="During a set: a large 7, Too fast: 1.1 s, Keep elbow still"> | <img src="docs/summary.png" width="210" alt="Summary: the best and worst rep as stick figures, and the lowering time and faults of all 8 reps"> |
 
 The person in these pictures is simulated.
 
@@ -23,6 +23,17 @@ The person in these pictures is simulated.
 | Reps that stop short of your first three | yes | yes | yes | yes | yes |
 | Upper body swinging | yes | yes | yes | | |
 | Elbow moving | yes | | | | |
+| Stopping at the top | yes | yes | | | |
+| Hips sagging | | | | | yes |
+
+## Work on one thing
+
+Choose what to work on, for example only swing, and you only hear about that during the set. The summary still shows everything.
+
+## Best and worst rep
+
+After the set, your best and worst rep play next to each other as moving stick figures, with what was wrong in orange. Only the positions of
+your joints are kept for this, until the next set.
 
 ## What you hear
 
@@ -38,18 +49,21 @@ You get one correction per rep. If several things are wrong, they take turns. On
 | "Not all the way down." (or up) | The rep was clearly shorter than your first three |
 | "Don't swing." | Your upper body moved too much |
 | "Keep your elbow still." | Your upper arm moved, not only your forearm |
+| "Hold the top." | You turned around at once. You only hear this when the rest was right |
+| "Hips up." | Your hips sagged in a push-up |
 
-Ticks, swing and elbow can be turned off in the settings, where you also find the loudness, the camera, and what happens to your music.
+Ticks, swing, elbow, hold and hips can be turned off in the settings, where you also find the loudness, the camera, and what happens to your music.
 
 ## Good to know
 
 - **Film from the side,** phone still, around hip height, with your whole upper body and hands in the picture (all of you for deadlifts and
   push-ups). It says so when it cannot see you well.
 - **It ends the set by itself** when you stand still, or are out of view, for 8 seconds.
-- **Private:** nothing is recorded and the picture stays on the phone. The page blocks connections to any address but its own, including the
+- **Private:** no video is recorded and the picture stays on the phone. The page blocks connections to any address but its own, including the
   usage statistics that MediaPipe would otherwise send to Google.
 - **How exact:** the lowering time is typically within 0.2 s. Swing and elbow were compared with formcoach on 60 and 28 reps: no false
-  alarms, and 2 clear swings missed.
+  alarms, and 2 clear swings missed. Holding the top: 1 false alarm in 4 real holds, so take that one as a hint. Hips: right on all 14 push-ups
+  compared.
 - **Limits:** reps of less than about half the movement are not counted. "Not all the way", and swinging on triceps extensions, have only been
   tested with a simulated person.
 
@@ -63,7 +77,7 @@ This app only checks what can be judged reliably while you lift. For everything 
 | When | while you lift | afterwards, from a video |
 | Runs on | your phone's browser | Windows, Mac or Linux |
 | Exercises | 5 | 8, adding seated and standing shoulder press and pull-ups |
-| Checks | tempo, full movement, swing, elbow | 5 to 7 per exercise, such as depth, lockout, squeeze, hips and head |
+| Checks | tempo, full movement, swing, elbow, hold, hips | 5 to 7 per exercise, such as depth, lockout, squeeze, hips and head |
 | Result | spoken corrections and a short summary | a score out of 100 per rep, what to fix first, and a coached video |
 | Remembers | nothing | your progress over time |
 
@@ -72,7 +86,8 @@ This app only checks what can be judged reliably while you lift. For everything 
 There is nothing to build. `python -m http.server` in this folder, then open `http://localhost:8000`. `npm test` runs the tests, which use a
 drawn person. Please do not add videos or tracking data of real people.
 
-`counter.js` finds the reps, `coach.js` decides what to say, `phone.js` does camera, sound and screen, `app.js` ties them together.
+`counter.js` finds the reps, `coach.js` decides what to say, `faults.js` lists everything that can be wrong with a rep, `replay.js`
+shows the best and worst rep, `phone.js` does camera, sound and screen, `app.js` ties them together.
 
 ## Credits
 The lowering targets come from a workout-coach prompt by [Arshman Khalid](https://arshmankhalid.com)

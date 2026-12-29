@@ -1,7 +1,7 @@
 // Keeps a copy of the app on the phone, so it works in a gym without a connection.
 
 const COPY = "formcoach-live-1"; // raise when a file in vendor changes
-const FILES = ["./", "app.js", "coach.js", "counter.js", "phone.js", "style.css", "manifest.webmanifest", "icon-180.png",
+const FILES = ["./", "app.js", "coach.js", "counter.js", "faults.js", "replay.js", "phone.js", "style.css", "manifest.webmanifest", "icon-180.png",
   "vendor/vision_bundle.mjs", "vendor/vision_wasm_internal.js", "vendor/vision_wasm_internal.wasm", "vendor/pose_full.task"];
 
 self.addEventListener("install", (event) => {

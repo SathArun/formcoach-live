@@ -97,7 +97,7 @@ export function explain(error) {
   return `It did not work: ${error?.message ?? error}`;
 }
 
-const BONES = [[11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [24, 26], [26, 28]];
+export const BONES = [[11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [24, 26], [26, 28]];
 
 export function draw(canvas, video, points) {
   const pen = canvas.getContext("2d");

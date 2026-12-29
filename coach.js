@@ -1,20 +1,17 @@
 // What to say and when. Like the counter it knows nothing of the camera, so it can be tested on its own.
 
 import { Counter, EXERCISES } from "./counter.js";
+import { FAULTS, faultsOf, grade } from "./faults.js";
 
 const COUNTDOWN = 10; // seconds to walk into place
 const CLEAR = 1; // seconds the body has to be well in view before counting starts
 const REMIND = 5; // seconds between two remarks about the view
 const OVER = 8; // seconds without movement, or without anyone in view, that end the set
 const BEAT = 0.5; // seconds between the ticks while the weight goes down
-const UNSURE = 0.1; // seconds the timing can be off: do not complain about less
+const KEEP = 20; // seconds of movement to remember until it is clear whether it was a rep
 const WALK = 2; // seconds it takes at least to walk up and press Stop: a "rep" in that time is the walk
 
 const NEEDED = [[11, "shoulders"], [13, "elbows"], [15, "hands"], [23, "hips"]];
-
-export function grade(lowering, target) {
-  return lowering + UNSURE >= target ? "good" : lowering >= 0.6 * target ? "off" : "bad";
-}
 
 /** What stops the body from being followed, or "" if nothing does. */
 export function trouble(points, width, height) {
@@ -31,8 +28,12 @@ export function trouble(points, width, height) {
 
 export class Coach {
   /** `say(words)`, `chime(kind)` and `show(big, cue, kind)` are called when there is something to tell. */
-  constructor(exercise, target, { say, chime, show }, { aloud = true, swing = true, elbow = true } = {}) {
-    Object.assign(this, { target, say, chime, show, aloud, swing, elbow }); // `aloud`: also tick while the weight goes down
+  constructor(exercise, target, { say, chime, show }, { aloud = true, report = faultsOf(EXERCISES[exercise]), focus = null } = {}) {
+    // `report`: the faults to look for. `focus`: the only one to talk about during the set, null for all.
+    const watch = focus ? [focus] : report;
+    Object.assign(this, { target, say, chime, show, report, focus, watch });
+    this.aloud = aloud && watch.includes("fast"); // tick while the weight goes down
+    this.film = []; // the joints of the last seconds, for the replay
     this.told = {}; // the rep at which each remark was last made
     this.counter = new Counter(exercise);
     this.stage = "countdown";
@@ -50,7 +51,12 @@ export class Coach {
     if (this.stage === "countdown") return this.countDown(t);
     if (this.stage === "checking") return this.check(t, trouble(points, width, height));
     const rep = this.counter.see(t, points);
-    if (rep) this.tell(rep);
+    if (points) this.film.push({ t, points });
+    if (rep) {
+      rep.film = this.film.filter((shot) => shot.t > rep.began - 0.2 && shot.t < rep.ended + 0.1);
+      this.film = this.film.filter((shot) => shot.t > rep.ended - 0.5);
+      this.tell(rep);
+    } else if (this.film[0]?.t < t - KEEP) this.film.shift();
     if (this.aloud) this.beat(this.counter.lowering);
     if (points && Math.abs(this.counter.value - (this.rest ?? -99)) > 15) {
       this.rest = this.counter.value;
@@ -107,47 +113,47 @@ export class Coach {
     if (enough) this.praised = true;
   }
 
-  tell(rep) {
-    const n = this.reps.length, how = grade(rep.lowering, this.target);
-    const praised = this.praised;
-    this.praised = false;
-    if (rep.missing) { // the time says little about half a movement
-      this.say(`${n}. Not all the way ${rep.missing}.`);
-      this.show(String(n), `Not all the way ${rep.missing}`, "off");
-      return;
-    }
-    // Say what was wrong with the rep: "slower" could also mean that it was slow. The first time, also what to do.
-    const cues = [];
-    if (how !== "good") cues.push(["fast", how === "off" ? "Too fast." : "Much too fast.", "Take longer to lower."]);
-    if (rep.swung && this.swing) cues.push(["swing", "Don't swing.", "Keep your back still."]);
-    if (rep.drifted && this.elbow) cues.push(["elbow", "Keep your elbow still.", "Only your forearm should move."]);
-    const last = ([kind]) => this.told[kind] ?? 0;
-    const cue = cues.reduce((a, b) => (a && last(a) <= last(b) ? a : b), undefined); // one thing at a time: problems take turns
-    const words = [`${n}.`];
-    if (cue) words.push(cue[1]);
-    if (cue && !last(cue)) words.push(cue[2]);
-    if (cue) this.told[cue[0]] = n;
-    this.say(words.join(" "));
-    if (!cue && !praised) this.chime("good");
-    const form = [cue, ...cues].find((c) => c && c[0] !== "fast"); // the one just said, if it was about form
-    this.show(String(n), `${how === "good" ? "Good" : "Too fast"}: ${rep.lowering.toFixed(1)} s${form ? { swing: "\nDon't swing", elbow: "\nKeep elbow still" }[form[0]] : ""}`, how === "good" && cue ? "off" : how);
+  found(rep, kinds) {
+    return kinds.filter((kind) => FAULTS[kind].found(rep, this.counter.rules, this.target));
   }
 
-  /** The set is over. `pressed` is the time Stop was pressed, or null if it ended by itself. */
+  tell(rep) {
+    const n = this.reps.length, praised = this.praised, found = this.found(rep, this.watch);
+    this.praised = false;
+    // The time says little about half a movement, and holding the top is the finishing touch: it only counts when the rest is right.
+    const now = found.includes("short") ? ["short"] : found.length > 1 ? found.filter((kind) => kind !== "hold") : found;
+    // One thing at a time: problems take turns. Say what was wrong ("slower" could also mean that it was slow), the first time also what to do.
+    const last = (kind) => this.told[kind] ?? 0;
+    const cue = now.reduce((a, b) => (a && last(a) <= last(b) ? a : b), undefined);
+    const words = [`${n}.`];
+    if (cue) words.push(FAULTS[cue].say(rep, this.target));
+    if (cue && !last(cue)) words.push(FAULTS[cue].explain);
+    if (cue) this.told[cue] = n;
+    this.say(words.filter(Boolean).join(" "));
+    if (!cue && !praised) this.chime("good");
+    const how = grade(rep.lowering, this.target), form = [cue, ...now].find((kind) => kind && kind !== "fast"); // rather the one just said
+    const tempo = this.watch.includes("fast") && cue !== "short";
+    const lines = [tempo && `${how === "good" ? "Good" : "Too fast"}: ${rep.lowering.toFixed(1)} s`, form && FAULTS[form].screen(rep)].filter(Boolean);
+    this.show(String(n), lines.join("\n") || "Good", !cue ? "good" : tempo && how === "bad" ? "bad" : "off");
+  }
+
+  /** The set is over. `pressed` is the time Stop was pressed, or null if it ended by itself. `said` is spoken, `shown` is all there is to tell. */
   finish(pressed = null) {
     const reps = this.reps.filter((rep) => pressed === null || rep.ended < pressed - WALK);
-    if (!reps.length) return { reps, total: "No reps", said: "I did not count any reps." };
+    if (!reps.length) return { reps, total: "No reps", said: "I did not count any reps.", shown: "I did not count any reps." };
     const average = reps.reduce((sum, rep) => sum + rep.lowering, 0) / reps.length;
     const good = reps.filter((rep) => grade(rep.lowering, this.target) === "good").length;
     const total = `${reps.length} rep${reps.length > 1 ? "s" : ""}`;
     const best = reps.indexOf(reps.reduce((a, b) => (b.lowering > a.lowering ? b : a))) + 1;
-    const said = `Lowering ${average.toFixed(1)} seconds on average, aim for ${this.target}. ` +
+    const tempo = `Lowering ${average.toFixed(1)} seconds on average, aim for ${this.target}. ` +
       (good === reps.length ? "Every rep was slow enough." : good ? `${good} of ${reps.length} were slow enough.` : `Best was rep ${best}.`);
-    const short = reps.filter((rep) => rep.missing).length;
-    const swung = this.swing ? reps.filter((rep) => rep.swung).length : 0;
-    const drifted = this.elbow ? reps.filter((rep) => rep.drifted).length : 0;
-    return { reps, total, said: said + (short ? ` ${short} did not go all the way.` : "") + (swung ? ` You swung on ${swung}.` : "") + (drifted ? ` Your elbow moved on ${drifted}.` : "") };
+    const often = (kind) => reps.filter((rep) => this.found(rep, [kind]).length).length;
+    const form = this.report.filter((kind) => kind !== "fast" && often(kind)), sentence = (kind) => FAULTS[kind].count(often(kind));
+    const shown = [tempo, ...form.map(sentence)].join(" ");
+    if (this.focus && this.focus !== "fast") return { reps, total, shown, said: often(this.focus) ? sentence(this.focus) : FAULTS[this.focus].none };
+    const most = this.focus ? [] : [...form].sort((a, b) => often(b) - often(a)).slice(0, 2); // more than that nobody remembers
+    return { reps, total, shown, said: [tempo, ...most.map(sentence)].join(" ") };
   }
 }
 
-export { EXERCISES };
+export { EXERCISES, grade };

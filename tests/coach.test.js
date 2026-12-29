@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Coach, grade, trouble } from "../coach.js";
-import { film, person, times } from "./person.js";
+import { film, person, plank, times } from "./person.js";
 
 const curl = (v) => person({ bend: v });
 const REP = (down) => [[0.7, 125], [0.2, 125], [down, 0], [0.4, 0]];
 
-function run(pictures, target = 1.5, aloud = false, exercise = "curl") {
+function run(pictures, target = 1.5, aloud = false, exercise = "curl", more = {}) {
   const heard = [], shown = [];
-  const coach = new Coach(exercise, target, { say: (w) => heard.push(w), chime: (k) => heard.push(`(${k})`), show: (...a) => shown.push(a) }, { aloud });
+  const coach = new Coach(exercise, target, { say: (w) => heard.push(w), chime: (k) => heard.push(`(${k})`), show: (...a) => shown.push(a) }, { aloud, ...more });
   let over = null;
   for (const [t, points] of pictures) if (over === null && coach.see(t, points, 720, 1280)) over = t;
   return { coach, heard, shown, over };
@@ -114,4 +114,35 @@ test("three problems take turns, each explained once", () => {
     "4. Too fast.", "5. Don't swing.", "6. Keep your elbow still.",
   ]);
   assert.match(coach.finish().said, /Your elbow moved on 6/);
+});
+
+const messy = (v) => person({ bend: v, lean: 0.12 * v, arm: 0.35 * v });
+
+test("working on one thing: only that is said, the summary shows everything", () => {
+  const { heard, coach } = run(film([[12, 0], ...times(3, REP(1.2)), [1, 0]], messy), 1.5, true, "curl", { focus: "swing" });
+  assert.deepEqual(heard.slice(4), ["1. Don't swing. Keep your back still.", "2. Don't swing.", "3. Don't swing."]); // and no ticks
+  const { said, shown } = coach.finish();
+  assert.equal(said, "You swung on 3.");
+  assert.match(shown, /Lowering .* You swung on 3\. Your elbow moved on 3\./);
+  const calm = run(film([[12, 0], ...times(2, REP(1.2)), [1, 0]], curl), 1.5, true, "curl", { focus: "swing" });
+  assert.deepEqual(calm.heard.slice(4), ["1.", "(good)", "2.", "(good)"]);
+  assert.equal(calm.coach.finish().said, "No swinging.");
+});
+
+test("what is switched off is neither said nor shown", () => {
+  const { heard, coach } = run(film([[12, 0], ...times(3, REP(2)), [1, 0]], messy), 1.5, false, "curl", { report: ["fast", "short"] });
+  assert.deepEqual(heard.slice(4), ["1.", "(good)", "2.", "(good)", "3.", "(good)"]);
+  assert.doesNotMatch(coach.finish().shown, /swung|elbow/);
+});
+
+test("holding the top is only asked for when the rest is right", () => {
+  const quick = (down) => [[0.6, 125], [down, 0], [0.4, 0]];
+  const { heard } = run(film([[12, 0], ...quick(1.2), ...quick(2.2), ...REP(2.2).with(1, [0.7, 125]), [1, 0]], curl));
+  assert.deepEqual(heard.slice(4), ["1. Too fast. Take longer to lower.", "2. Hold the top. Stop there for a moment.", "3.", "(good)"]);
+});
+
+test("hips in a push-up", () => {
+  const down = [[1.6, 80], [0.2, 80], [0.7, 0], [0.4, 0]];
+  const { heard } = run(film([[12, 0], ...times(2, down), [1, 0]], (v) => plank({ down: v, sag: v / 9 })), 1, false, "pushup");
+  assert.deepEqual(heard.slice(4), ["1. Hips up. Keep your body in one line.", "2. Hips up."]);
 });
