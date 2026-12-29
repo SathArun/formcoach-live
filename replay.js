@@ -5,15 +5,25 @@ import { FAULTS } from "./faults.js";
 
 const LEAD = 0.4; // seconds to stand still before each round
 
+/** How far off a rep was, over all these faults. 0 is clean. */
+function excess(rep, kinds, rules, target) {
+  return kinds.reduce((all, kind) => all + (FAULTS[kind].found(rep, rules, target) ? Math.max(0.01, FAULTS[kind].excess(rep, rules, target)) : 0), 0);
+}
+
+/** The rep with the least wrong; of equals, the one lowered longest. */
+export function bestOf(reps, kinds, rules, target) {
+  const sum = (rep) => excess(rep, kinds, rules, target);
+  return reps.reduce((a, b) => (sum(b) < sum(a) || (sum(b) === sum(a) && b.lowering > a.lowering) ? b : a));
+}
+
 /** Which reps to show and what sets them apart: { best, worst, kind }, or null if there is nothing to compare. */
 export function choose(reps, kinds, rules, target) {
-  const excess = (rep, kind) => (FAULTS[kind].found(rep, rules, target) ? Math.max(0.01, FAULTS[kind].excess(rep, rules, target)) : 0);
-  const sum = (rep) => kinds.reduce((all, kind) => all + excess(rep, kind), 0);
+  const sum = (rep) => excess(rep, kinds, rules, target), one = (rep, kind) => excess(rep, [kind], rules, target);
   const filmed = reps.filter((rep) => rep.film?.length > 5);
   if (filmed.length < 2) return null;
-  const worst = filmed.reduce((a, b) => (sum(b) > sum(a) ? b : a)), best = filmed.reduce((a, b) => (sum(b) < sum(a) ? b : a));
+  const worst = filmed.reduce((a, b) => (sum(b) > sum(a) ? b : a)), best = bestOf(filmed, kinds, rules, target);
   if (sum(worst) - sum(best) < 0.05) return null; // all alike
-  const kind = kinds.reduce((a, b) => (excess(worst, b) - excess(best, b) > excess(worst, a) - excess(best, a) ? b : a));
+  const kind = kinds.reduce((a, b) => (one(worst, b) - one(best, b) > one(worst, a) - one(best, a) ? b : a));
   return { best, worst, kind };
 }
 

@@ -1,7 +1,7 @@
 // Films the set, if that was asked for. The video stays in memory until the person saves it or starts the next set.
 
 const TYPES = ["video/mp4;codecs=avc1.640028", "video/mp4;codecs=avc1", "video/mp4", "video/webm"]; // iPhones make mp4
-const LONGEST = 5 * 60; // seconds: a video takes up to 1.1 MB of memory for each
+export const LONGEST = 5 * 60; // seconds: a video takes up to 1.1 MB of memory for each
 
 export const canRecord = () => Boolean(window.MediaRecorder && TYPES.some((type) => MediaRecorder.isTypeSupported(type)));
 

@@ -1,8 +1,9 @@
 import { FilesetResolver, PoseLandmarker } from "./vendor/vision_bundle.mjs";
 import { Coach, EXERCISES, grade } from "./coach.js";
 import { FAULTS, faultsOf } from "./faults.js";
-import { canRecord, fileName, record, save } from "./record.js";
-import { choose, describe, play } from "./replay.js";
+import { canHighlight, highlight, numbers, plan } from "./highlight.js";
+import { canRecord, LONGEST, fileName, record, save } from "./record.js";
+import { bestOf, choose, describe, play } from "./replay.js";
 import { chime, draw, explain, keepAwake, openCamera, openSound, speak } from "./phone.js";
 
 const $ = (id) => document.getElementById(id);
@@ -43,8 +44,9 @@ async function say(words) {
 }
 
 let set = null; // the set that is running
-let film = null; // the video of the last set: { blob, name, saved }
+let film = null; // the video of the last set: { blob, name, saved, about, clip }
 let stopReplay = () => {};
+let making = null; // stops the highlight clip that is being made
 let pose = null; // the tracker stays loaded between sets
 
 const show = (id) => {
@@ -133,6 +135,7 @@ async function start() {
   const filming = canRecord() && $("record").checked, fps = filming ? Number($("fps").value) : 30;
   const mine = set = { sleep: keepAwake(), looks: 0 };
   film = null;
+  clearClip();
   stopReplay();
   $("problem").textContent = "";
   openSound($("music").value, Number($("loudness").value));
@@ -239,15 +242,16 @@ function finish(pressed) {
     return row;
   }));
   replay(coach, reps);
-  offer(mine);
+  offer(mine, reps);
   show("done");
   say(`${total}. ${said}`);
 }
 
 /** Offers the video of this set, if there is one. */
-async function offer(mine) {
+async function offer(mine, reps) {
   $("film").hidden = !mine.video && !mine.filmError;
-  $("save").hidden = true;
+  $("save").hidden = $("make").hidden = true;
+  clearClip();
   ready();
   if (mine.filmError) $("filmText").textContent = `There is no video of this set: ${mine.filmError.message}`;
   if (!mine.video) return;
@@ -255,7 +259,8 @@ async function offer(mine) {
   const seconds = (performance.now() - mine.filmed) / 1000, blob = await mine.video.catch(() => null);
   if (set || film) return; // the next set has begun
   if (!blob) return void ($("filmText").textContent = "The video of this set did not work out.");
-  film = { blob, name: fileName(mine.coach.counter.exercise, new Date(), blob.type), saved: false };
+  film = { blob, name: fileName(mine.coach.counter.exercise, new Date(), blob.type), saved: false, about: { coach: mine.coach, reps, filmed: mine.filmed / 1000 } };
+  $("make").hidden = !canHighlight() || !filmedReps().length;
   $("save").textContent = `Save video (${Math.max(1, Math.round(blob.size / 1e6))} MB)`;
   $("save").hidden = false;
   $("filmText").textContent = `It is gone once you start the next set. ${mine.size}; coached at ${Math.round(mine.looks / seconds)} a second.`;
@@ -272,6 +277,74 @@ async function saveFilm() {
   }
 }
 
+/** The reps that are on the video as a whole. */
+function filmedReps() {
+  const { reps, filmed } = film.about;
+  return reps.filter((rep) => rep.began > filmed && rep.ended - filmed < LONGEST - 1);
+}
+
+function clearClip() {
+  making?.abort();
+  making = null;
+  if ($("clip").src) URL.revokeObjectURL($("clip").src);
+  $("clip").removeAttribute("src");
+  $("clip").load();
+  $("clip").hidden = $("clipStage").hidden = $("saveClip").hidden = true;
+  $("clipText").textContent = "";
+}
+
+async function makeClip() {
+  if (!film || making) return;
+  clearClip();
+  const mine = film, { coach, reps } = mine.about, { rules, side, exercise } = coach.counter;
+  const best = bestOf(filmedReps(), coach.watch, rules, coach.target);
+  const clean = reps.filter((rep) => !coach.found(rep, coach.report).length).length;
+  const work = making = new AbortController(), away = () => document.hidden && work.abort();
+  const sleep = keepAwake();
+  document.addEventListener("visibilitychange", away); // the phone stops the video when the app is left
+  $("make").hidden = true;
+  $("clipStage").hidden = false;
+  $("clipText").textContent = "Making your clip...";
+  try {
+    await load();
+    const blob = await highlight({
+      blob: mine.blob, video: $("clipSource"), canvas: $("clipCanvas"), part: plan(best, mine.about.filmed), signal: work.signal,
+      detect: (picture) => pose.detectForVideo(picture, performance.now()).landmarks[0],
+      hand: exercise === "pushup" ? [11 + side] : [15, 17, 19].map((n) => n + side), // in a push-up the hands stay where they are
+      title: EXERCISES[exercise].name, card: numbers(reps, clean, best, coach.target),
+      progress: (done) => ($("clipText").textContent = `Making your clip... ${Math.min(99, Math.round(100 * done))}%. Keep the app open.`),
+    });
+    if (film !== mine) return;
+    if (!blob) throw new Error("the app was left in the meantime. Try again and keep it open");
+    mine.clip = { blob, name: mine.name.replace(/\.(\w+)$/, `-highlight.${blob.type.split("/")[1]}`), saved: false };
+    $("clip").src = URL.createObjectURL(blob);
+    $("clip").hidden = $("saveClip").hidden = false;
+    $("clip").play().catch(() => { /* the person can press play */ });
+    $("saveClip").textContent = `Save clip (${Math.max(1, Math.round(blob.size / 1e6))} MB)`;
+    $("clipText").textContent = `Rep ${reps.indexOf(best) + 1}, your best one. It stays on this phone unless you share it.`;
+  } catch (error) {
+    if (film !== mine) return;
+    $("clipText").textContent = `The clip did not work: ${error.message}.`;
+    $("make").hidden = false;
+  } finally {
+    sleep();
+    document.removeEventListener("visibilitychange", away);
+    if (making === work) making = null;
+    if (film === mine) $("clipStage").hidden = true;
+  }
+}
+
+async function saveClip() {
+  const clip = film?.clip;
+  if (!clip) return;
+  try {
+    if (await save(clip.blob, clip.name)) clip.saved = true;
+    ready();
+  } catch (error) {
+    $("clipText").textContent = `Saving did not work: ${error.message}`;
+  }
+}
+
 /** The buttons that leave this screen. With an unsaved video they ask for a second tap. */
 function ready() {
   $("again").textContent = "Next set";
@@ -279,13 +352,14 @@ function ready() {
 }
 
 function leave(button, then) {
-  const words = "Tap again to drop the video";
-  if (film && !film.saved && button.textContent !== words) {
+  const words = film?.saved ? "Tap again to drop the clip" : "Tap again to drop the video";
+  if (film && (!film.saved || making || film.clip?.saved === false) && button.textContent !== words) {
     ready();
     button.textContent = words;
     return;
   }
   film = null;
+  clearClip();
   then();
 }
 
@@ -310,6 +384,8 @@ $("more").addEventListener("click", () => adjust(0.1));
 $("start").addEventListener("click", start);
 $("again").addEventListener("click", () => leave($("again"), start));
 $("save").addEventListener("click", saveFilm);
+$("make").addEventListener("click", makeClip);
+$("saveClip").addEventListener("click", saveClip);
 $("stop").addEventListener("click", () => finish(performance.now() / 1000));
 $("other").addEventListener("click", () => leave($("other"), () => { stopReplay(); show("setup"); }));
 navigator.serviceWorker?.register("./offline.js").catch(() => { /* works, but only with a connection */ });

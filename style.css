@@ -54,3 +54,7 @@ ol { list-style: none; padding: 0; }
 #reps i { height: 14px; border-radius: 7px; background: currentColor; }
 #reps span { color: #b4bcc9; font-size: 14px; }
 #reps b { text-align: right; color: #f0f2f5; }
+#clipStage { position: relative; margin-top: 10px; }
+#clipCanvas, #clip { display: block; max-width: 100%; max-height: 62vh; margin: 0 auto; border-radius: 14px; }
+#clip { margin-top: 10px; }
+#clipSource { position: absolute; z-index: -1; left: 50%; top: 10%; width: 40%; height: 40%; transform: translateX(-50%); } /* behind the clip: phones may not play a video that is hidden */

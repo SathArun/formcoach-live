@@ -42,6 +42,12 @@ share menu of the phone: choose Save Video to put it in Photos, then give it to
 [formcoach](https://github.com/SathArun/formcoach) on your computer for the full analysis. An unsaved video is gone once you start the next
 set, and only the first 5 minutes are filmed.
 
+## Highlight clip
+
+After a recorded set, **Make highlight clip** turns your best rep into a video of about 10 seconds to show around: once at full speed, once in
+slow motion with a glowing skeleton and the path of the weight as a trail of light, and then your numbers. It is made on the phone, and
+nobody sees it unless you share it.
+
 ## What you hear
 
 You get one correction per rep. If several things are wrong, they take turns. On the start screen you can tap each sound to hear it.
@@ -94,7 +100,7 @@ There is nothing to build. `python -m http.server` in this folder, then open `ht
 drawn person. Please do not add videos or tracking data of real people.
 
 `counter.js` finds the reps, `coach.js` decides what to say, `faults.js` lists everything that can be wrong with a rep, `replay.js`
-shows the best and worst rep, `record.js` films the set, `phone.js` does camera, sound and screen, `app.js` ties them together.
+shows the best and worst rep, `record.js` films the set, `highlight.js` makes the clip, `phone.js` does camera, sound and screen, `app.js` ties them together.
 
 ## Credits
 The lowering targets come from a workout-coach prompt by [Arshman Khalid](https://arshmankhalid.com)
