@@ -28,16 +28,41 @@ export function chime(pitches, softly = 1) {
   });
 }
 
-/** Say this now. Whatever was still being said is out of date. */
-export function speak(words) {
-  if (!window.speechSynthesis) return;
-  if (speechSynthesis.speaking || speechSynthesis.pending) speechSynthesis.cancel();
-  const said = new SpeechSynthesisUtterance(words);
-  said.lang = "en-US";
-  said.rate = 1;
-  said.volume = loudness;
-  speechSynthesis.speak(said);
+const GAP = 120; // ms: an iPhone loses what is said right after a cancel, and then stays silent
+const PATIENCE = 700; // ms in which a cue should have started
+
+let saying = null; // the newest cue. Keeping it also stops the browser from throwing it away too early.
+
+/** Say this now. Whatever was still being said is out of date. Resolves to whether the voice started; null if something newer came. */
+export async function speak(words) {
+  const voice = window.speechSynthesis, mine = (saying = {});
+  if (!voice) return false;
+  for (const attempt of [1, 2]) {
+    if (voice.speaking || voice.pending) {
+      voice.cancel();
+      await pause(GAP);
+      if (saying !== mine) return null;
+    }
+    // No waiting before this line when the voice is free: the first words have to come straight from a tap.
+    const said = (mine.said = new SpeechSynthesisUtterance(words));
+    said.lang = "en-US";
+    said.rate = 1;
+    said.volume = loudness;
+    if (attempt === 2) said.voice = voice.getVoices().find((v) => v.localService && v.lang.startsWith("en")) ?? null; // the usual one may be missing
+    const started = new Promise((done) => {
+      said.onstart = said.onend = () => done(true);
+      setTimeout(() => done(voice.speaking && !voice.pending), PATIENCE); // Safari does not always tell that it started
+    });
+    voice.speak(said);
+    voice.resume(); // it can be left paused after the app was in the background
+    if (await started) return true;
+    if (saying !== mine) return null;
+  }
+  voice.cancel(); // do not block the next cue
+  return false;
 }
+
+const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 
 export function openCamera(facing) {
   if (!navigator.mediaDevices) throw new Error("this browser gives no access to the camera.");

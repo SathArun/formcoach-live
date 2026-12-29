@@ -26,12 +26,22 @@ const SOUNDS = [
   ["Three beeps", "Get ready. Start lifting when you hear \u201cReady\u201d.", () => [0, 1, 2].forEach((n) => setTimeout(() => chime(...TONES.tick), 600 * n))],
   ["Soft tick", "Half a second of lowering has passed.", () => chime(...TONES.beat), () => $("aloud").value === "on"],
   ["Rising chime", "You have lowered long enough.", () => chime(...TONES.enough)],
-  ["\u201cSix.\u201d", "Only the number: that rep was good.", () => speak("Six.")],
-  ["\u201cToo fast.\u201d", "You lowered the weight too fast. Take longer.", () => speak("Six. Too fast.")],
-  ["\u201cNot all the way.\u201d", "The rep was shorter than your first three.", () => speak("Six. Not all the way down.")],
-  ["\u201cDon\u2019t swing.\u201d", "Your upper body moved. Keep your back still.", () => speak("Six. Don't swing."), swings],
-  ["\u201cKeep your elbow still.\u201d", "Your elbow moved. Only your forearm should.", () => speak("Six. Keep your elbow still."), drifts],
+  ["\u201cSix.\u201d", "Only the number: that rep was good.", () => say("Six.")],
+  ["\u201cToo fast.\u201d", "You lowered the weight too fast. Take longer.", () => say("Six. Too fast.")],
+  ["\u201cNot all the way.\u201d", "The rep was shorter than your first three.", () => say("Six. Not all the way down.")],
+  ["\u201cDon\u2019t swing.\u201d", "Your upper body moved. Keep your back still.", () => say("Six. Don't swing."), swings],
+  ["\u201cKeep your elbow still.\u201d", "Your elbow moved. Only your forearm should.", () => say("Six. Keep your elbow still."), drifts],
 ];
+
+/** Says it, and tells on the start screen whether the phone's voice works. */
+async function say(words) {
+  const started = await speak(words);
+  if (started === null) return; // something newer was said
+  $("voice").textContent = started
+    ? "The voice started. If you heard nothing, turn up the volume while it talks and check that Silent Mode is off."
+    : "The phone's voice did not start. Close the app completely, open it again and tap once more.";
+  $("voice").classList.toggle("bad", !started);
+}
 
 let set = null; // the set that is running
 let pose = null; // the tracker stays loaded between sets
@@ -108,7 +118,7 @@ async function start() {
   const mine = set = { sleep: keepAwake() };
   $("problem").textContent = "";
   openSound($("music").value, Number($("loudness").value));
-  speak("Get into place"); // has to come straight from the tap, or the iPhone stays silent
+  say("Get into place"); // has to come straight from the tap, or the iPhone stays silent
   $("name").textContent = EXERCISES[exercise].name;
   display("Getting ready", "", "words");
   show("run");
@@ -122,7 +132,7 @@ async function start() {
     if (set !== mine) return release(mine);
     pose.detectForVideo(video, performance.now()); // the first one is slow: get it over with
     mine.stream.getVideoTracks()[0].addEventListener("ended", () => set === mine && finish(null));
-    mine.coach = new Coach(exercise, target(), { say: speak, chime: (kind) => chime(...TONES[kind]), show: display }, { aloud: $("aloud").value === "on", swing: $("swing").value === "on", elbow: $("elbow").value === "on" });
+    mine.coach = new Coach(exercise, target(), { say, chime: (kind) => chime(...TONES[kind]), show: display }, { aloud: $("aloud").value === "on", swing: $("swing").value === "on", elbow: $("elbow").value === "on" });
     next(mine);
   } catch (error) {
     if (set === mine) fail(error);
@@ -192,7 +202,7 @@ function finish(pressed) {
     return row;
   }));
   show("done");
-  speak(`${total}. ${said}`);
+  say(`${total}. ${said}`);
 }
 
 fill();
