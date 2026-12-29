@@ -16,18 +16,21 @@ The person in these pictures is simulated.
 
 ## What it tracks
 
-For all seven exercises it counts your reps, times the lowering against a target you set, and notices reps that stop short of your first
-three. On top of that:
+For all seven exercises it counts your reps, times the lowering against a target you set, and from rep 4 on notices reps that are clearly
+shorter than your first three. Some exercises have more checks:
 
-| | Swinging | Elbow moving | Stopping at the top | Hips sagging | Depth |
-|---|---|---|---|---|---|
-| Bicep curl | yes | yes | yes | | |
-| One-arm row | yes | | yes | | |
-| Triceps extension | yes | | | | |
-| Romanian deadlift | | | | | |
-| Push-up | | | | yes | |
-| Goblet squat | | | | | yes |
-| Incline dumbbell press | | | | | |
+| | Reps, lowering time, full movement | Swinging | Elbow moving | Stopping at the top | Hips sagging | Depth |
+|---|---|---|---|---|---|---|
+| Bicep curl | yes | yes | yes | yes | | |
+| One-arm row | yes | yes | | yes | | |
+| Triceps extension | yes | yes | | | | |
+| Romanian deadlift | yes | | | | | |
+| Push-up | yes | | | | yes | |
+| Goblet squat | yes | | | | | yes |
+| Incline dumbbell press | yes | | | | | |
+
+"Clearly shorter" means that about 20% of the movement is missing, or 30% on the incline press. On the row, swinging means your upper body
+coming up; on curls and triceps extensions, movement either way counts.
 
 ## Work on one thing
 
