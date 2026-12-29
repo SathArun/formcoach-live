@@ -89,7 +89,7 @@ This app only checks what can be judged reliably while you lift. For everything 
 |---|---|---|
 | When | while you lift | afterwards, from a video |
 | Runs on | your phone's browser | Windows, Mac or Linux |
-| Exercises | 5 | 8, adding seated and standing shoulder press and pull-ups |
+| Exercises | 5 | 11, adding shoulder presses, pull-ups, goblet squat, chest-supported row and incline press |
 | Checks | tempo, full movement, swing, elbow, hold, hips | 5 to 7 per exercise, such as depth, lockout, squeeze, hips and head |
 | Result | spoken corrections and a short summary | a score out of 100 per rep, what to fix first, and a coached video |
 | Remembers | nothing | your progress over time |
