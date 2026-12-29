@@ -11,6 +11,28 @@ const TIPS = {
   pushup: "Side view, phone low, whole body in the picture.",
 };
 
+const rules = () => EXERCISES[$("exercise").value];
+const swings = () => rules().swing && $("swing").value === "on", drifts = () => rules().elbow && $("elbow").value === "on";
+// What the front page explains: [name, text, only shown when].
+const TRACKED = [
+  ["Reps:", () => "counted aloud."],
+  ["Lowering time:", () => `at least ${target().toFixed(1)} seconds.`],
+  ["Full movement:", () => "from rep 4, compared with your first three."],
+  ["Swing:", () => ($("exercise").value === "row" ? "your upper body should not come up." : "your upper body should stay still."), swings],
+  ["Elbow:", () => "it should stay in place at your side.", drifts],
+];
+// [name, meaning, how it sounds, only shown when].
+const SOUNDS = [
+  ["Three beeps", "Get ready. Start lifting when you hear \u201cReady\u201d.", () => [0, 1, 2].forEach((n) => setTimeout(() => chime(...TONES.tick), 600 * n))],
+  ["Soft tick", "Half a second of lowering has passed.", () => chime(...TONES.beat), () => $("aloud").value === "on"],
+  ["Rising chime", "You have lowered long enough.", () => chime(...TONES.enough)],
+  ["\u201cSix.\u201d", "Only the number: that rep was good.", () => speak("Six.")],
+  ["\u201cToo fast.\u201d", "You lowered the weight too fast. Take longer.", () => speak("Six. Too fast.")],
+  ["\u201cNot all the way.\u201d", "The rep was shorter than your first three.", () => speak("Six. Not all the way down.")],
+  ["\u201cDon\u2019t swing.\u201d", "Your upper body moved. Keep your back still.", () => speak("Six. Don't swing."), swings],
+  ["\u201cKeep your elbow still.\u201d", "Your elbow moved. Only your forearm should.", () => speak("Six. Keep your elbow still."), drifts],
+];
+
 let set = null; // the set that is running
 let pose = null; // the tracker stays loaded between sets
 
@@ -28,7 +50,7 @@ const target = () => Number(kept.get(`target-${$("exercise").value}`, EXERCISES[
 
 function fill() {
   for (const [key, { name }] of Object.entries(EXERCISES)) $("exercise").add(new Option(name, key));
-  for (const id of ["exercise", "camera", "music", "loudness", "aloud", "swing"]) {
+  for (const id of ["exercise", "camera", "music", "loudness", "aloud", "swing", "elbow"]) {
     const known = [...$(id).options].map((option) => option.value), last = kept.get(id, known[0]);
     $(id).value = known.includes(last) ? last : known[0];
     $(id).addEventListener("change", () => { kept.set(id, $(id).value); refresh(); });
@@ -39,6 +61,23 @@ function fill() {
 function refresh() {
   $("target").textContent = `${target().toFixed(1)} s`;
   $("tip").textContent = `${TIPS[$("exercise").value]} Phone still, around hip height.`;
+  $("tracked").replaceChildren(...TRACKED.filter(([, , when]) => !when || when()).map(([name, what]) => {
+    const row = document.createElement("li"), title = document.createElement("b");
+    title.textContent = name;
+    row.append(title, " ", what());
+    return row;
+  }));
+  $("sounds").replaceChildren(...SOUNDS.filter(([, , , when]) => !when || when()).map(([name, meaning, play]) => {
+    const row = document.createElement("button"), title = document.createElement("b"), text = document.createElement("span");
+    title.textContent = name;
+    text.textContent = meaning;
+    row.append(title, text);
+    row.addEventListener("click", () => {
+      openSound($("music").value, Number($("loudness").value));
+      play();
+    });
+    return row;
+  }));
 }
 
 function adjust(by) {
@@ -83,7 +122,7 @@ async function start() {
     if (set !== mine) return release(mine);
     pose.detectForVideo(video, performance.now()); // the first one is slow: get it over with
     mine.stream.getVideoTracks()[0].addEventListener("ended", () => set === mine && finish(null));
-    mine.coach = new Coach(exercise, target(), { say: speak, chime: (kind) => chime(...TONES[kind]), show: display }, { aloud: $("aloud").value === "on", swing: $("swing").value === "on" });
+    mine.coach = new Coach(exercise, target(), { say: speak, chime: (kind) => chime(...TONES[kind]), show: display }, { aloud: $("aloud").value === "on", swing: $("swing").value === "on", elbow: $("elbow").value === "on" });
     next(mine);
   } catch (error) {
     if (set === mine) fail(error);
@@ -148,7 +187,7 @@ function finish(pressed) {
     row.className = grade(rep.lowering, coach.target);
     bar.style.width = `${(100 * rep.lowering) / longest}%`;
     time.textContent = `${rep.lowering.toFixed(1)} s`;
-    note.textContent = [rep.missing && "short", rep.swung && coach.swing && "swing"].filter(Boolean).join(", ");
+    note.textContent = [rep.missing && "short", rep.swung && coach.swing && "swing", rep.drifted && coach.elbow && "elbow"].filter(Boolean).join(", ");
     row.append(String(n + 1), bar, note, time);
     return row;
   }));
@@ -163,5 +202,4 @@ $("start").addEventListener("click", start);
 $("again").addEventListener("click", start);
 $("stop").addEventListener("click", () => finish(performance.now() / 1000));
 $("other").addEventListener("click", () => show("setup"));
-$("try").addEventListener("click", () => { openSound($("music").value, Number($("loudness").value)); chime(...TONES.good); speak("Six. Too fast."); });
 navigator.serviceWorker?.register("./offline.js").catch(() => { /* works, but only with a connection */ });

@@ -7,8 +7,9 @@ const EAR = 7, SHOULDER = 11, ELBOW = 13, WRIST = 15, HIP = 23, KNEE = 25, ANKLE
 
 // `ready`: the body is where a rep can start. `over`: where it can end, less strict because the last rep often runs into putting the
 // weight down. `swing`: degrees the torso may move; without it the torso is meant to move, or swinging is no issue.
+// `elbow`: degrees the upper arm may move against the torso.
 export const EXERCISES = {
-  curl: { name: "Bicep curl", target: 1.5, lowers: "back", least: 40, swing: 8, ready: (b) => b.lean < 35 && b.bend < 60, over: (b) => b.bend < 70 },
+  curl: { name: "Bicep curl", target: 1.5, lowers: "back", least: 40, swing: 8, elbow: 20, ready: (b) => b.lean < 35 && b.bend < 60, over: (b) => b.bend < 70 },
   row: { name: "One-arm row", target: 1.5, lowers: "back", least: 40, swing: 14, ready: (b) => b.lean > 35 && b.bend < 70, over: (b) => b.bend < 80 },
   rdl: { name: "Romanian deadlift", target: 1.5, lowers: "out", least: 25, ready: (b) => b.lean < 30 && b.bend < 60, over: (b) => b.lean < 35 },
   triceps: { name: "Triceps extension", target: 1.5, lowers: "out", least: 40, swing: 8, ready: (b) => b.lean < 45 && b.bend < 70 && b.handsUp, over: (b) => b.bend < 80 && b.handsUp },
@@ -51,6 +52,7 @@ export function posture(points, side) {
     lean: (Math.atan2(Math.abs(shoulder.x - hip.x), hip.y - shoulder.y) * 180) / Math.PI,
     handsUp: at(WRIST).y < shoulder.y,
     tilt: tilt(hip, shoulder),
+    arm: angle(at(ELBOW), shoulder, hip),
     // Both sides together: pulling with one arm turns the shoulders, which is not swinging.
     tiltBoth: tilt(between(points[HIP], points[HIP + 1]), between(points[SHOULDER], points[SHOULDER + 1])),
   };
@@ -64,7 +66,7 @@ export class Counter {
     this.lookingAt = 0; // above 0: the right side is seen better
     this.raw = [];
     this.path = []; // [time, value] since the last rep ended
-    this.tilts = []; // [time, tilt of the torso] of the last few seconds
+    this.tilts = []; // [time, tilt of the torso, upper arm against the torso] of the last few seconds
     this.value = null;
     this.lowered = 0; // seconds, of the latest lowering
     this.lowering = null; // the lowering that is going on now, see watch
@@ -87,7 +89,7 @@ export class Counter {
     if (Number.isNaN(now)) return null;
     this.raw = [...this.raw.slice(-2), now];
     const clean = middle(this.raw); // one wrong picture does not count
-    this.tilts.push([t, this.exercise === "row" ? Math.abs(body.tiltBoth) : body.tilt]);
+    this.tilts.push([t, this.exercise === "row" ? Math.abs(body.tiltBoth) : body.tilt, body.arm]);
     const passed = t - (this.t ?? t);
     this.t = t;
     this.value = this.value === null || passed > 1 ? clean : this.value + (clean - this.value) * (1 - Math.exp(-passed / SMOOTH));
@@ -173,19 +175,21 @@ export class Counter {
     rep.far = far.v;
     rep.end = end.v;
     rep.missing = this.missing(rep);
-    rep.swing = this.swing(rep);
+    rep.swing = this.moved(rep, 1, this.exercise === "row"); // in a row only coming up counts
+    rep.elbow = this.moved(rep, 2);
+    this.tilts = this.tilts.filter(([at]) => at > ended - 1);
     rep.swung = rep.swing > this.rules.swing;
+    rep.drifted = rep.elbow > this.rules.elbow;
     this.reps.push(rep);
     return rep;
   }
 
-  /** How far the torso moved from where it was when the rep began, in degrees. In a row only coming up counts. */
-  swing({ began, ended }) {
-    const start = middle(this.tilts.filter(([t]) => Math.abs(t - began) < 0.1).map(([, v]) => v));
-    const during = this.tilts.filter(([t]) => t >= began && t <= ended).map(([, v]) => v);
-    this.tilts = this.tilts.filter(([t]) => t > ended - 1);
+  /** How far column `which` of `tilts` moved from where it was when the rep began, in degrees. */
+  moved({ began, ended }, which, onlyLess = false) {
+    const start = middle(this.tilts.filter(([t]) => Math.abs(t - began) < 0.1).map((row) => row[which]));
+    const during = this.tilts.filter(([t]) => t >= began && t <= ended).map((row) => row[which]);
     const calm = during.slice(4).map((_, n) => middle(during.slice(n, n + 5))); // single wrong pictures do not count
-    return Math.max(0, ...calm.map((v) => (this.exercise === "row" ? start - v : Math.abs(v - start))));
+    return Math.max(0, ...calm.map((v) => (onlyLess ? start - v : Math.abs(v - start))));
   }
 
   /** Where this rep fell clearly short of the first ones: "up", "down" or "". */

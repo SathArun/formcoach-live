@@ -105,3 +105,13 @@ test("swinging is said, explained once, and takes turns with the tempo", () => {
   const fast = run(film([[12, 0], ...times(4, REP(1.2)), [1, 0]], swing));
   assert.deepEqual(fast.heard.slice(4), ["1. Too fast. Take longer to lower.", "2. Don't swing. Keep your back still.", "3. Too fast.", "4. Don't swing."]);
 });
+
+test("three problems take turns, each explained once", () => {
+  const messy = (v) => person({ bend: v, lean: 0.12 * v, arm: 0.35 * v });
+  const { heard, coach } = run(film([[12, 0], ...times(6, REP(1.2)), [1, 0]], messy));
+  assert.deepEqual(heard.slice(4), [
+    "1. Too fast. Take longer to lower.", "2. Don't swing. Keep your back still.", "3. Keep your elbow still. Only your forearm should move.",
+    "4. Too fast.", "5. Don't swing.", "6. Keep your elbow still.",
+  ]);
+  assert.match(coach.finish().said, /Your elbow moved on 6/);
+});

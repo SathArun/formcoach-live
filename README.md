@@ -1,20 +1,71 @@
 # formcoach live
 
-A tempo coach for the gym, in the browser of your phone. It follows your body with the camera, counts your reps out loud, and tells you
-when you lower the weight too fast: "Six. Too fast." While you lower it ticks every half second and chimes when it took long enough,
-and it says when a rep stops short of your first three: "Seven. Not all the way down." On curls, rows and triceps extensions
-it also tells you not to swing your upper body.
+A gym coach in the browser of your phone. It follows your body with the camera, counts your reps out loud and corrects you while you lift:
+"Six. Too fast."
 
-**Try it: https://satharun.github.io/formcoach-live/** On an iPhone, use Share, then Add to Home Screen. After the first set it also works
-without a connection.
+**Try it: https://satharun.github.io/formcoach-live/** On an iPhone, use Share, then Add to Home Screen. Nothing to install from the App
+Store. After the first set it also works without a connection.
 
-> **Beta.** Checked on ten videos of two people. The lowering time is typically 0.1 to 0.25 s off, mostly a little short.
-> Not medical advice: if something hurts, stop and see a professional.
+| Pick an exercise | Learn the sounds | During the set | After the set |
+|---|---|---|---|
+| <img src="docs/start.png" width="210" alt="Start screen: exercise, lowering time, Start button and what is tracked"> | <img src="docs/sounds.png" width="210" alt="The list of sounds and what each means"> | <img src="docs/set.png" width="210" alt="During a set: a large 7, Too fast: 1.1 s, Keep elbow still"> | <img src="docs/summary.png" width="210" alt="Summary: 8 reps with the lowering time of each, and which were short, swung or had a moving elbow"> |
 
-- **Exercises:** bicep curl, one-arm row, Romanian deadlift, triceps extension, push-up. All filmed from the side, phone still.
+The person in these pictures is simulated.
+
+> **Beta.** Checked on ten videos of two people. Not medical advice: if something hurts, stop and see a professional.
+
+## What it tracks
+
+| | Curl | One-arm row | Triceps extension | Romanian deadlift | Push-up |
+|---|---|---|---|---|---|
+| Counts reps | yes | yes | yes | yes | yes |
+| Lowering time, against a target you set | yes | yes | yes | yes | yes |
+| Reps that stop short of your first three | yes | yes | yes | yes | yes |
+| Upper body swinging | yes | yes | yes | | |
+| Elbow moving | yes | | | | |
+
+## What you hear
+
+You get one correction per rep. If several things are wrong, they take turns. On the start screen you can tap each sound to hear it.
+
+| Sound | Meaning |
+|---|---|
+| Three beeps, then "Ready" | Start lifting |
+| Soft tick | Half a second of lowering has passed |
+| Rising chime | You have lowered long enough |
+| "Six." | Only the number: that rep was good |
+| "Too fast." | You lowered the weight too fast |
+| "Not all the way down." (or up) | The rep was clearly shorter than your first three |
+| "Don't swing." | Your upper body moved too much |
+| "Keep your elbow still." | Your upper arm moved, not only your forearm |
+
+Ticks, swing and elbow can be turned off in the settings, where you also find the loudness, the camera, and what happens to your music.
+
+## Good to know
+
+- **Film from the side,** phone still, around hip height, with your whole upper body and hands in the picture (all of you for deadlifts and
+  push-ups). It says so when it cannot see you well.
+- **It ends the set by itself** when you stand still, or are out of view, for 8 seconds.
 - **Private:** nothing is recorded and the picture stays on the phone. The page blocks connections to any address but its own, including the
   usage statistics that MediaPipe would otherwise send to Google.
-- It ends the set by itself when you stand still, or are out of view, for 8 seconds.
+- **How exact:** the lowering time is typically within 0.2 s. Swing and elbow were compared with formcoach on 60 and 28 reps: no false
+  alarms, and 2 clear swings missed.
+- **Limits:** reps of less than about half the movement are not counted. "Not all the way", and swinging on triceps extensions, have only been
+  tested with a simulated person.
+
+## The full analysis: formcoach
+
+This app only checks what can be judged reliably while you lift. For everything else, film your set and give the video to
+**[formcoach](https://github.com/SathArun/formcoach)**, which runs offline on your computer:
+
+| | formcoach live | [formcoach](https://github.com/SathArun/formcoach) |
+|---|---|---|
+| When | while you lift | afterwards, from a video |
+| Runs on | your phone's browser | Windows, Mac or Linux |
+| Exercises | 5 | 8, adding seated and standing shoulder press and pull-ups |
+| Checks | tempo, full movement, swing, elbow | 5 to 7 per exercise, such as depth, lockout, squeeze, hips and head |
+| Result | spoken corrections and a short summary | a score out of 100 per rep, what to fix first, and a coached video |
+| Remembers | nothing | your progress over time |
 
 ## Development
 

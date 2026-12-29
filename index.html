@@ -16,20 +16,25 @@
 <body>
 <main id="setup">
   <h1>Tempo coach</h1>
-  <p>Counts your reps and tells you when you lower the weight too fast. Nothing is recorded, and the picture stays on the phone.</p>
+  <p>Counts your reps and corrects you out loud while you lift. Nothing is recorded, and the picture stays on the phone.</p>
   <label>Exercise <select id="exercise"></select></label>
   <label for="less">Lower in at least</label>
   <div class="row target"><button id="less" aria-label="Shorter">&minus;</button><output id="target"></output><button id="more" aria-label="Longer">+</button></div>
   <button id="start" class="main">Start</button>
   <p id="problem" role="alert"></p>
   <p id="tip"></p>
+  <h2>What it tracks</h2>
+  <ul id="tracked"></ul>
+  <h2>What the sounds mean</h2>
+  <p class="small">Tap one to hear it.</p>
+  <div id="sounds"></div>
   <details><summary>Settings</summary>
     <label>Camera <select id="camera"><option value="user">Front, so you see the screen</option><option value="environment">Back</option></select></label>
     <label>Your music <select id="music"><option value="ambient">Keep playing alongside</option><option value="transient">Turn down while I speak</option></select></label>
     <label>Voice <select id="loudness"><option value="0.5">Soft</option><option value="0.25">Very soft</option><option value="1">Loud</option></select></label>
     <label>While you lower <select id="aloud"><option value="on">Tick every half second</option><option value="off">Quiet</option></select></label>
     <label>Swinging <select id="swing"><option value="on">Tell me when I swing</option><option value="off">Ignore</option></select></label>
-    <button id="try">Try the sound</button>
+    <label>Moving your elbow on curls <select id="elbow"><option value="on">Tell me when it moves</option><option value="off">Ignore</option></select></label>
   </details>
   <p class="small">Not medical advice. If something hurts, stop.</p>
 </main>

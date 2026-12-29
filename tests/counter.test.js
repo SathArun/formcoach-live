@@ -123,3 +123,12 @@ test("one wrong picture is not a swing", () => {
   for (let i = 40; i < pictures.length; i += 31) pictures[i][1] = person({ lean: 40 });
   assert.ok(count("curl", pictures).reps.every((rep) => !rep.swung));
 });
+
+test("the elbow: only on curls, and leaning back alone is not a moving elbow", () => {
+  const parts = [[1, 0], ...reps("curl", 4, 1), [0.5, 0]];
+  assert.ok(count("curl", film(parts, (v) => person({ bend: v, arm: 0.3 * v }))).reps.every((rep) => rep.drifted && !rep.swung));
+  assert.ok(count("curl", film(parts, POSES.curl)).reps.every((rep) => !rep.drifted));
+  // The whole body tips by 25 degrees, arm included.
+  assert.ok(count("curl", film(parts, (v) => person({ bend: v, lean: -0.2 * v, arm: 0.2 * v }))).reps.every((rep) => !rep.drifted && rep.swung));
+  assert.ok(count("row", film([[1, 0], ...reps("row", 4, 1), [0.5, 0]], (v) => person({ lean: 70, bend: v, arm: -0.7 * v }))).reps.every((rep) => !rep.drifted));
+});

@@ -4,6 +4,7 @@
 body { margin: 0; background: #121419; color: #f0f2f5; font: 17px/1.45 -apple-system, system-ui, sans-serif; }
 main { max-width: 560px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 16px) 18px calc(env(safe-area-inset-bottom) + 18px); }
 h1 { font-size: 30px; line-height: 1.2; margin: 8px 0; }
+h2 { font-size: 20px; margin: 26px 0 4px; }
 p, summary { color: #b4bcc9; }
 .small { font-size: 13px; }
 label { display: block; margin: 14px 0 0; color: #b4bcc9; font-size: 14px; }
@@ -13,6 +14,11 @@ button.main { min-height: 64px; margin-top: 20px; background: #2f7de0; border-co
 .row { display: flex; gap: 8px; align-items: center; }
 .target button { width: 72px; font-size: 24px; }
 output { flex: 1; text-align: center; font-size: 24px; font-weight: 700; }
+#tracked { margin: 6px 0 0; padding-left: 20px; color: #b4bcc9; }
+#tracked b, #sounds b { color: #f0f2f5; }
+#sounds button { min-height: 0; padding: 10px 14px; text-align: left; font-weight: 400; }
+#sounds b::before { content: "\25B6\FE0E"; margin-right: 8px; color: #6aa8f5; font-size: 13px; }
+#sounds span { display: block; color: #b4bcc9; font-size: 15px; }
 #problem { color: #ff8cc4; }
 details { margin: 14px 0; }
 summary { min-height: 44px; padding: 10px 0; }
@@ -28,7 +34,7 @@ summary { min-height: 44px; padding: 10px 0; }
 video { display: block; max-width: 100%; max-height: 34vh; }
 canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 ol { list-style: none; padding: 0; }
-li { display: grid; grid-template-columns: 28px 1fr 88px 50px; gap: 10px; align-items: center; margin: 7px 0; font-variant-numeric: tabular-nums; }
-li i { height: 14px; border-radius: 7px; background: currentColor; }
-li span { color: #b4bcc9; font-size: 14px; }
-li b { text-align: right; color: #f0f2f5; }
+#reps li { display: grid; grid-template-columns: 28px 1fr 88px 50px; gap: 10px; align-items: center; margin: 7px 0; font-variant-numeric: tabular-nums; }
+#reps i { height: 14px; border-radius: 7px; background: currentColor; }
+#reps span { color: #b4bcc9; font-size: 14px; }
+#reps b { text-align: right; color: #f0f2f5; }
