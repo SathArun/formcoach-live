@@ -13,14 +13,14 @@ export function openSound(music, loud) {
   sound.resume();
 }
 
-/** Short tones, one after the other. */
-export function chime(...pitches) {
+/** Short tones, one after the other. `softly`: 0 to 1, compared to the voice. */
+export function chime(pitches, softly = 1) {
   if (!sound) return;
   pitches.forEach((pitch, n) => {
     const tone = sound.createOscillator(), volume = sound.createGain(), t = sound.currentTime + 0.11 * n;
     tone.frequency.value = pitch;
     volume.gain.setValueAtTime(0.0001, t);
-    volume.gain.exponentialRampToValueAtTime(0.5 * loudness, t + 0.02);
+    volume.gain.exponentialRampToValueAtTime(0.5 * loudness * softly, t + 0.02);
     volume.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);
     tone.connect(volume).connect(sound.destination);
     tone.start(t);

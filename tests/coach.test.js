@@ -6,9 +6,9 @@ import { film, person, times } from "./person.js";
 const curl = (v) => person({ bend: v });
 const REP = (down) => [[0.7, 125], [0.2, 125], [down, 0], [0.4, 0]];
 
-function run(pictures, target = 1.5) {
+function run(pictures, target = 1.5, aloud = false, exercise = "curl") {
   const heard = [], shown = [];
-  const coach = new Coach("curl", target, { say: (w) => heard.push(w), chime: (k) => heard.push(`(${k})`), show: (...a) => shown.push(a) });
+  const coach = new Coach(exercise, target, { say: (w) => heard.push(w), chime: (k) => heard.push(`(${k})`), show: (...a) => shown.push(a) }, aloud);
   let over = null;
   for (const [t, points] of pictures) if (over === null && coach.see(t, points, 720, 1280)) over = t;
   return { coach, heard, shown, over };
@@ -66,4 +66,33 @@ test("no reps is said plainly", () => {
 
 test("a tenth of a second short is not worth a remark", () => {
   assert.deepEqual([1.6, 1.42, 1.3, 0.8].map((s) => grade(s, 1.5)), ["good", "good", "off", "bad"]);
+});
+
+test("ticks while the weight goes down, and a chime once it took long enough", () => {
+  const { heard } = run(film([[12, 0], ...REP(1.2), ...REP(1.8), ...REP(4), [1, 0]], curl), 1.5, true);
+  assert.deepEqual(heard.slice(4), [
+    "(beat)", "(beat)", "1. Too fast. Take longer to lower.",
+    "(beat)", "(beat)", "(enough)", "2.",
+    "(beat)", "(beat)", "(enough)", "3.",
+  ]);
+});
+
+test("the ticks follow the target", () => {
+  const sounds = (target) => run(film([[12, 0], ...REP(4), [1, 0]], curl), target, true).heard.filter((w) => /beat|enough/.test(w)).join("");
+  assert.equal(sounds(0.5), "(enough)");
+  assert.equal(sounds(1.1), "(beat)(enough)");
+  assert.equal(sounds(2), "(beat)(beat)(beat)(enough)");
+});
+
+test("lowering on the way out, as in a push-up, ticks too", () => {
+  const down = [[1.6, 80], [0.2, 80], [0.7, 0], [0.4, 0]];
+  const { heard } = run(film([[12, 0], ...times(3, down), [1, 0]], (v) => person({ lean: 80, bend: v })), 1, true, "pushup");
+  assert.deepEqual(heard.slice(4), ["(beat)", "(enough)", "1.", "(beat)", "(enough)", "2.", "(beat)", "(enough)", "3."]);
+});
+
+test("a rep that stops short is called out instead of its time", () => {
+  const full = [[0.7, 125], [0.2, 125], [1.8, 0], [0.4, 0]], low = [[0.7, 85], [0.2, 85], [1.8, 0], [0.4, 0]], bent = [[0.7, 125], [0.2, 125], [1.8, 40], [0.5, 40]];
+  const { coach, heard } = run(film([[12, 0], ...times(3, full), ...low, ...full, ...bent, ...full, [1, 0]], curl));
+  assert.deepEqual(heard.filter((w) => /^\d/.test(w)), ["1.", "2.", "3.", "4. Not all the way up.", "5.", "6. Not all the way down.", "7."]);
+  assert.match(coach.finish().said, /2 did not go all the way/);
 });

@@ -6,6 +6,7 @@ const COUNTDOWN = 10; // seconds to walk into place
 const CLEAR = 1; // seconds the body has to be well in view before counting starts
 const REMIND = 5; // seconds between two remarks about the view
 const OVER = 8; // seconds without movement, or without anyone in view, that end the set
+const BEAT = 0.5; // seconds between the ticks while the weight goes down
 const UNSURE = 0.1; // seconds the timing can be off: do not complain about less
 const WALK = 2; // seconds it takes at least to walk up and press Stop: a "rep" in that time is the walk
 
@@ -30,8 +31,8 @@ export function trouble(points, width, height) {
 
 export class Coach {
   /** `say(words)`, `chime(kind)` and `show(big, cue, kind)` are called when there is something to tell. */
-  constructor(exercise, target, { say, chime, show }) {
-    Object.assign(this, { target, say, chime, show });
+  constructor(exercise, target, { say, chime, show }, aloud = true) {
+    Object.assign(this, { target, say, chime, show, aloud }); // `aloud`: also tick while the weight goes down
     this.counter = new Counter(exercise);
     this.stage = "countdown";
     this.left = COUNTDOWN + 1;
@@ -49,6 +50,7 @@ export class Coach {
     if (this.stage === "checking") return this.check(t, trouble(points, width, height));
     const rep = this.counter.see(t, points);
     if (rep) this.tell(rep);
+    if (this.aloud) this.beat(this.counter.lowering);
     if (points && Math.abs(this.counter.value - (this.rest ?? -99)) > 15) {
       this.rest = this.counter.value;
       this.moved = t;
@@ -87,13 +89,37 @@ export class Coach {
     return false;
   }
 
+  /** A tick just before the target would only blur the chime. */
+  beatAfter(seconds) {
+    return seconds + BEAT > this.target - 0.2 ? this.target : seconds + BEAT;
+  }
+
+  /** Ticks while the weight goes down, and chimes when it has taken long enough. */
+  beat(lowering) {
+    if (!lowering) return;
+    if (this.beats?.began !== lowering.began) this.beats = { began: lowering.began, next: this.beatAfter(0) };
+    const { next } = this.beats;
+    if (lowering.seconds < next) return;
+    const enough = next === this.target;
+    this.beats.next = enough ? Infinity : this.beatAfter(next);
+    this.chime(enough ? "enough" : "beat");
+    if (enough) this.praised = true;
+  }
+
   tell(rep) {
     const n = this.reps.length, how = grade(rep.lowering, this.target);
+    const praised = this.praised;
+    this.praised = false;
+    if (rep.missing) { // the time says little about half a movement
+      this.say(`${n}. Not all the way ${rep.missing}.`);
+      this.show(String(n), `Not all the way ${rep.missing}`, "off");
+      return;
+    }
     // Say what was wrong with the rep: "slower" could also mean that it was slow. The first time, also what to do.
     const cue = { good: "", off: " Too fast.", bad: " Much too fast." }[how];
     this.say(`${n}.${cue}${cue && !this.explained ? " Take longer to lower." : ""}`);
     if (cue) this.explained = true;
-    if (how === "good") this.chime("good");
+    if (how === "good" && !praised) this.chime("good");
     this.show(String(n), `${how === "good" ? "Good" : "Too fast"}: ${rep.lowering.toFixed(1)} s`, how);
   }
 
@@ -107,7 +133,8 @@ export class Coach {
     const best = reps.indexOf(reps.reduce((a, b) => (b.lowering > a.lowering ? b : a))) + 1;
     const said = `Lowering ${average.toFixed(1)} seconds on average, aim for ${this.target}. ` +
       (good === reps.length ? "Every rep was slow enough." : good ? `${good} of ${reps.length} were slow enough.` : `Best was rep ${best}.`);
-    return { reps, total, said };
+    const short = reps.filter((rep) => rep.missing).length;
+    return { reps, total, said: said + (short ? ` ${short} did not go all the way.` : "") };
   }
 }
 

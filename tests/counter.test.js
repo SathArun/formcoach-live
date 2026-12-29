@@ -81,3 +81,26 @@ test("resting with a slightly bent arm is not slow lowering", () => {
   assert.equal(found.length, 6);
   assert.ok(found[3].lowering < 1, `${found[3].lowering}`);
 });
+
+test("up and down are not mixed up: the short end is named for every exercise", () => {
+  const ends = { curl: "up", row: "up", rdl: "down", triceps: "down", pushup: "down" };
+  for (const [exercise, end] of Object.entries(ends)) {
+    const short = reps(exercise, 1, 1).map(([s, v]) => [s, 0.68 * v]);
+    const { reps: found } = count(exercise, film([[1, 0], ...reps(exercise, 4, 1), ...short, ...reps(exercise, 1, 1), [1, 0]], POSES[exercise]));
+    assert.deepEqual(found.map((rep) => rep.missing), ["", "", "", "", end, ""], exercise);
+  }
+});
+
+test("the lowering is noticed at once, runs on while it lasts, and is given once", () => {
+  for (const exercise of Object.keys(EXERCISES)) {
+    for (const fps of [30, 15]) {
+      const counter = new Counter(exercise), seen = new Map();
+      for (const [t, points] of film([[1, 0], ...reps(exercise, 4, 3), [1, 0]], POSES[exercise], { fps })) {
+        counter.see(t, points);
+        if (counter.lowering) seen.set(counter.lowering.began, counter.lowering.seconds);
+      }
+      assert.equal(seen.size, 4, exercise);
+      for (const seconds of seen.values()) assert.ok(seconds > 2 && seconds < 3.1, `${exercise} ${seconds}`);
+    }
+  }
+});

@@ -21,6 +21,15 @@ const CREEP = 0.05; // part of the movement that is not worth waiting for
 const MOMENT = 0.4; // seconds
 const EDGE = 0.05; // the first and last bit of a movement is not timed, because it creeps
 
+// While the weight is still going down:
+const SURE = 0.12; // part of the movement after which it is really on its way
+const PAUSE = 0.15; // seconds without getting further that mean it has stopped
+const FURTHER = 0.02; // part of the movement that counts as getting further
+const REST = 0.5; // seconds: after a longer pause, moving on is no longer the same lowering
+
+const FIRST = 3; // the first reps, which show how far this person goes
+const SHORT = 0.2; // part of the movement that may be missing
+
 const middle = (list) => [...list].sort((a, b) => a - b)[list.length >> 1];
 
 function angle(a, b, c) {
@@ -48,6 +57,8 @@ export class Counter {
     this.raw = [];
     this.path = []; // [time, value] since the last rep ended
     this.value = null;
+    this.lowered = 0; // seconds, of the latest lowering
+    this.lowering = null; // the lowering that is going on now, see watch
     this.going = "home";
     this.last = { ready: -1, over: -1 }; // when the body was last in these positions
   }
@@ -58,6 +69,7 @@ export class Counter {
 
   /** One picture. Returns the rep that was just completed, or null. `t` in seconds, `points` null if nobody was seen. */
   see(t, points) {
+    this.lowering = null;
     if (!points) return null;
     const seen = (side) => [SHOULDER, ELBOW, WRIST, HIP].reduce((sum, n) => sum + points[n + side].visibility, 0) / 4;
     if (this.going === "home") this.lookingAt = 0.95 * this.lookingAt + 0.05 * (seen(1) - seen(0)); // never switch halfway a rep
@@ -69,7 +81,28 @@ export class Counter {
     const passed = t - (this.t ?? t);
     this.t = t;
     this.value = this.value === null || passed > 1 ? clean : this.value + (clean - this.value) * (1 - Math.exp(-passed / SMOOTH));
-    return this.follow(t, this.value, body);
+    const rep = this.follow(t, this.value, body);
+    this.lowering = this.watch(t, this.value);
+    return rep;
+  }
+
+  /** When the weight began to go down and for how many seconds it really has by now, or null when it is not going down. */
+  watch(t, v) {
+    const back = this.rules.lowers === "back";
+    if (!(back ? ["out", "back"] : ["home", "out"]).includes(this.going)) return (this.down = null);
+    const from = back ? this.far : this.home, gone = Math.abs(v - from.v);
+    const size = this.reps.length ? middle(this.reps.map((r) => r.size)) : back ? this.far.v - this.home.v : 1.5 * this.rules.least;
+    if (this.down?.from !== from.t) this.down = { from: from.t, best: 0, over: false }; // it went further the other way after all
+    const down = this.down;
+    if (gone > down.best + FURTHER * size && !down.over) Object.assign(down, { best: gone, at: t });
+    if (gone < SURE * size || (!back && !this.home.ready)) return null;
+    if (down.began === undefined) {
+      const edge = this.path.filter(([at, value]) => at >= from.t && Math.abs(value - from.v) <= EDGE * size);
+      down.began = edge.at(-1)?.[0] ?? from.t;
+    }
+    this.lowered = down.at - down.began;
+    if (t - down.at > REST) down.over = true;
+    return t - down.at > PAUSE ? null : { began: down.began, seconds: this.lowered };
   }
 
   /** How far a movement must go before it counts as one. Known better after a few reps. */
@@ -123,10 +156,23 @@ export class Counter {
     const real = home.ready && end.over && size >= this.enough && back > 0.6 * size && rep.rest < 2.5 * usual;
     this.going = "home";
     this.home = end;
+    rep.lowering = Math.max(lowering, this.lowered); // both run a little short, and what was counted aloud has to hold
+    this.lowered = 0;
     this.path = this.path.filter(([at]) => at >= end.t);
     if (!real) return null;
+    rep.far = far.v;
+    rep.end = end.v;
+    rep.missing = this.missing(rep);
     this.reps.push(rep);
     return rep;
+  }
+
+  /** Where this rep fell clearly short of the first ones: "up", "down" or "". */
+  missing({ far, end }) {
+    if (this.reps.length < FIRST) return "";
+    const first = this.reps.slice(0, FIRST), usual = (key) => middle(first.map((r) => r[key]));
+    const allowed = SHORT * (usual("far") - usual("end")), [away, home] = this.rules.lowers === "back" ? ["up", "down"] : ["down", "up"];
+    return usual("far") - far > allowed ? away : end - usual("end") > allowed ? home : "";
   }
 
   /** When the movement from one turning point to the next began and ended, without the creeping at both ends. */

@@ -3,7 +3,8 @@ import { Coach, EXERCISES, grade } from "./coach.js";
 import { chime, draw, explain, keepAwake, openCamera, openSound, speak } from "./phone.js";
 
 const $ = (id) => document.getElementById(id);
-const TONES = { tick: [660], good: [880, 1175] };
+// The tones of each signal and how loud they are.
+const TONES = { tick: [[660]], beat: [[440], 0.6], enough: [[880, 1175]], good: [[880, 1175]] };
 const TIPS = {
   curl: "Side view, working arm nearest the phone.", row: "Side view, working arm nearest the phone.",
   rdl: "Side view, whole body in the picture.", triceps: "Side view, elbow and hands in the picture at the top.",
@@ -27,7 +28,7 @@ const target = () => Number(kept.get(`target-${$("exercise").value}`, EXERCISES[
 
 function fill() {
   for (const [key, { name }] of Object.entries(EXERCISES)) $("exercise").add(new Option(name, key));
-  for (const id of ["exercise", "camera", "music", "loudness"]) {
+  for (const id of ["exercise", "camera", "music", "loudness", "aloud"]) {
     const known = [...$(id).options].map((option) => option.value), last = kept.get(id, known[0]);
     $(id).value = known.includes(last) ? last : known[0];
     $(id).addEventListener("change", () => { kept.set(id, $(id).value); refresh(); });
@@ -82,7 +83,7 @@ async function start() {
     if (set !== mine) return release(mine);
     pose.detectForVideo(video, performance.now()); // the first one is slow: get it over with
     mine.stream.getVideoTracks()[0].addEventListener("ended", () => set === mine && finish(null));
-    mine.coach = new Coach(exercise, target(), { say: speak, chime: (kind) => chime(...TONES[kind]), show: display });
+    mine.coach = new Coach(exercise, target(), { say: speak, chime: (kind) => chime(...TONES[kind]), show: display }, $("aloud").value === "on");
     next(mine);
   } catch (error) {
     if (set === mine) fail(error);
