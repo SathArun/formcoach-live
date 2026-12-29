@@ -1,26 +1,38 @@
 // Counts reps and times the lowering, one picture at a time. No camera or screen in here, so it can be tested on its own.
 //
 // Everything is measured from how far the body is from the position a rep starts in: the bend of the elbow, or for the deadlift
-// the lean of the torso. A rep goes away from that position ("out") and comes back.
+// the lean of the torso, and for the squat the bend of the knee. A rep goes away from that position ("out") and comes back.
 
 const EAR = 7, SHOULDER = 11, ELBOW = 13, WRIST = 15, PINKY = 17, INDEX = 19, HIP = 23, KNEE = 25, ANKLE = 27; // left; the right one is the next number
+
+const ARMS = [SHOULDER, ELBOW, WRIST, HIP], LEGS = [SHOULDER, HIP, KNEE, ANKLE];
 
 // `ready`: the body is where a rep can start. `over`: where it can end, less strict because the last rep often runs into putting the
 // weight down. `swing`: degrees the torso may move; without it the torso is meant to move, or swinging is no issue.
 // `elbow`: degrees the upper arm may move against the torso. `hold`: seconds to stop at the top. `hips`: how far they may sag, in percent of
-// the length of the body.
+// the length of the body. `depth`: degrees the thigh may stay above level at the bottom. `follows`: what is measured, the elbow if not given.
+// `stays`: true during the whole rep, or it was picking the weight up or putting it down.
+// `short`: part of the movement that may be missing, more where the weight hides the hand. `needs`: the joints that must be in view.
+// The names of the exercises are those of formcoach where it has the same one, so it knows what a saved video shows.
+// `settles`: between reps the body rests and drifts a little, which is not lowering yet.
 export const EXERCISES = {
   curl: { name: "Bicep curl", target: 1.5, lowers: "back", least: 40, swing: 8, elbow: 20, hold: 0.35, ready: (b) => b.lean < 35 && b.bend < 60, over: (b) => b.bend < 70 },
   row: { name: "One-arm row", lean: true, target: 1.5, lowers: "back", least: 40, swing: 14, hold: 0.35, ready: (b) => b.lean > 35 && b.bend < 70, over: (b) => b.bend < 80 },
-  rdl: { name: "Romanian deadlift", target: 1.5, lowers: "out", least: 25, ready: (b) => b.lean < 30 && b.bend < 60, over: (b) => b.lean < 35 },
+  rdl: { name: "Romanian deadlift", follows: "lean", target: 1.5, lowers: "out", least: 25, ready: (b) => b.lean < 30 && b.bend < 60, over: (b) => b.lean < 35 },
   triceps: { name: "Triceps extension", target: 1.5, lowers: "out", least: 40, swing: 8, ready: (b) => b.lean < 45 && b.bend < 70 && b.handsUp, over: (b) => b.bend < 80 && b.handsUp },
   pushup: { name: "Push-up", target: 1.0, lowers: "out", least: 40, hips: 5, ready: (b) => b.lean > 50 && b.bend < 60, over: (b) => b.lean > 45 && b.bend < 70 },
+  "squat-goblet": { name: "Goblet squat", follows: "knee", needs: LEGS, target: 1.0, lowers: "out", least: 50, depth: 8, settles: true, stays: (b) => b.low < 60, ready: (b) => b.lean < 35 && b.knee < 40, over: (b) => b.lean < 40 && b.knee < 50 },
+  "press-incline": { name: "Incline dumbbell press", follows: "low", target: 1.0, lowers: "out", least: 55, short: 0.3, settles: true, stays: (b) => b.lean > 30, ready: (b) => b.lean > 30 && b.bend < 60 && b.handsUp, over: (b) => b.lean > 30 && b.bend < 70 && b.handsUp },
 };
 
 const SMOOTH = 0.06; // seconds
 const STILL = 0.3; // seconds without going further that count as having arrived
 const CREEP = 0.05; // part of the movement that is not worth waiting for
 const MOMENT = 0.4; // seconds
+const SETTLED = 0.5, DRIFT = 0.03; // seconds, and the part of the movement the body may drift in that time while it rests
+const QUICK = 0.7; // seconds: nobody does a whole rep faster
+const NEAR = 0.75; // part of the usual size of the torso
+const STAY = 0.8; // part of the pictures of a rep
 const EDGE = 0.05; // the first and last bit of a movement is not timed, because it creeps
 
 // While the weight is still going down:
@@ -55,15 +67,21 @@ function sag(shoulder, hip, ankle) {
   return (100 * ((hip.y - shoulder.y) * Math.abs(x) - (hip.x - shoulder.x) * y * Math.sign(x))) / length ** 2;
 }
 
+/** How far the thigh is above level in degrees, negative when the hip is below the knee. */
+const above = (hip, knee) => (Math.atan2(knee.y - hip.y, Math.abs(knee.x - hip.x)) * 180) / Math.PI;
+
 /** The body as this app sees it. `points` are the 33 points of MediaPipe in pixels, `side` is 0 (left) or 1 (right). */
 export function posture(points, side) {
   const at = (n) => points[n + side], shoulder = at(SHOULDER), hip = at(HIP);
   return {
     bend: 180 - angle(shoulder, at(ELBOW), at(WRIST)),
     lean: (Math.atan2(Math.abs(shoulder.x - hip.x), hip.y - shoulder.y) * 180) / Math.PI,
+    knee: 180 - angle(hip, at(KNEE), at(ANKLE)),
+    thigh: above(hip, at(KNEE)),
     handsUp: at(WRIST).y < shoulder.y,
     tilt: tilt(hip, shoulder),
     arm: angle(at(ELBOW), shoulder, hip),
+    low: (100 * ((at(WRIST).y + at(PINKY).y + at(INDEX).y) / 3 - shoulder.y)) / Math.hypot(shoulder.x - hip.x, shoulder.y - hip.y),
     hand: -(at(WRIST).y + at(PINKY).y + at(INDEX).y) / 3,
     torso: Math.hypot(shoulder.x - hip.x, shoulder.y - hip.y),
     sag: sag(shoulder, hip, at(ANKLE)),
@@ -71,6 +89,9 @@ export function posture(points, side) {
     tiltBoth: tilt(between(points[HIP], points[HIP + 1]), between(points[SHOULDER], points[SHOULDER + 1])),
   };
 }
+
+/** The joints that have to be seen for this exercise, as those of the left side. */
+export const needed = (rules) => rules.needs ?? ARMS;
 
 export class Counter {
   constructor(exercise) {
@@ -80,7 +101,9 @@ export class Counter {
     this.lookingAt = 0; // above 0: the right side is seen better
     this.raw = [];
     this.path = []; // [time, value] since the last rep ended
-    this.tilts = []; // [time, tilt of the torso, upper arm against the torso, sag of the hips, height of the hand, length of the torso] of the last few seconds
+    // [time, tilt of the torso, upper arm against the torso, sag of the hips, height of the hand, length of the torso, thigh above level,
+    // whether `stays` is true] of the last few seconds
+    this.tilts = [];
     this.value = null;
     this.lowered = 0; // seconds, of the latest lowering
     this.lowering = null; // the lowering that is going on now, see watch
@@ -96,14 +119,14 @@ export class Counter {
   see(t, points) {
     this.lowering = null;
     if (!points) return null;
-    const seen = (side) => [SHOULDER, ELBOW, WRIST, HIP].reduce((sum, n) => sum + points[n + side].visibility, 0) / 4;
+    const seen = (side) => needed(this.rules).reduce((sum, n) => sum + points[n + side].visibility, 0) / 4;
     if (this.going === "home") this.lookingAt = 0.95 * this.lookingAt + 0.05 * (seen(1) - seen(0)); // never switch halfway a rep
-    const body = posture(points, this.side), now = this.exercise === "rdl" ? body.lean : body.bend;
+    const body = posture(points, this.side), now = body[this.rules.follows ?? "bend"];
     this.body = body;
     if (Number.isNaN(now)) return null;
     this.raw = [...this.raw.slice(-2), now];
     const clean = middle(this.raw); // one wrong picture does not count
-    this.tilts.push([t, this.exercise === "row" ? Math.abs(body.tiltBoth) : body.tilt, body.arm, body.sag, body.hand, body.torso]);
+    this.tilts.push([t, this.exercise === "row" ? Math.abs(body.tiltBoth) : body.tilt, body.arm, body.sag, body.hand, body.torso, body.thigh, this.rules.stays?.(body)]);
     const passed = t - (this.t ?? t);
     this.t = t;
     this.value = this.value === null || passed > 1 ? clean : this.value + (clean - this.value) * (1 - Math.exp(-passed / SMOOTH));
@@ -124,7 +147,7 @@ export class Counter {
     if (gone < SURE * size || (!back && !this.home.ready)) return null;
     if (down.began === undefined) {
       const edge = this.path.filter(([at, value]) => at >= from.t && Math.abs(value - from.v) <= EDGE * size);
-      down.began = edge.at(-1)?.[0] ?? from.t;
+      down.began = this.rules.settles ? this.leaves(from, size) : edge.at(-1)?.[0] ?? from.t;
     }
     this.lowered = down.at - down.began;
     if (t - down.at > REST) down.over = true;
@@ -179,7 +202,7 @@ export class Counter {
     const rep = { began, ended, said: t, size, lowering, rest: ended - began - lowering };
     // Putting the weight down looks like a rep with a long break in it. The lowering itself may take as long as it likes.
     const usual = this.reps.length > 2 ? middle(this.reps.map((r) => r.rest)) : 3;
-    const real = home.ready && end.over && size >= this.enough && back > 0.6 * size && rep.rest < 2.5 * usual;
+    const real = home.ready && end.over && size >= this.enough && back > 0.6 * size && rep.rest < 2.5 * usual && this.stayed(rep);
     this.going = "home";
     this.home = end;
     rep.lowering = Math.max(lowering, this.lowered); // both run a little short, and what was counted aloud has to hold
@@ -193,10 +216,12 @@ export class Counter {
     rep.elbow = this.moved(rep, 2);
     rep.hips = this.rules.hips ? Math.max(0, ...this.calm(rep, 3)) : 0;
     rep.hold = this.rules.hold ? this.held(rep) : 0;
+    rep.thigh = this.rules.depth ? Math.max(0, Math.min(...this.calm(rep, 6))) : 0;
     this.tilts = this.tilts.filter(([at]) => at > ended - 1);
     rep.swung = rep.swing > this.rules.swing;
     rep.drifted = rep.elbow > this.rules.elbow;
     rep.sagged = rep.hips > this.rules.hips;
+    rep.shallow = rep.thigh > this.rules.depth;
     rep.rushed = rep.hold < this.rules.hold;
     this.reps.push(rep);
     return rep;
@@ -206,6 +231,16 @@ export class Counter {
   calm({ began, ended }, which) {
     const during = this.tilts.filter(([t]) => t >= began && t <= ended).map((row) => row[which]);
     return during.slice(4).map((_, n) => middle(during.slice(n, n + 5)));
+  }
+
+  /** Whether the body stayed in position, and as far from the phone as before. A few wrong pictures do not count. */
+  stayed(rep) {
+    if (!this.rules.stays) return true;
+    if (rep.ended - rep.began < QUICK) return false;
+    const during = this.tilts.filter(([t]) => t >= rep.began && t <= rep.ended);
+    rep.torso = middle(during.map((row) => row[5]));
+    if (this.reps.length > 2 && rep.torso < NEAR * middle(this.reps.map((r) => r.torso))) return false;
+    return during.filter((row) => row[7]).length >= STAY * during.length;
   }
 
   /** Seconds the hand stayed at its highest point. */
@@ -233,7 +268,7 @@ export class Counter {
   missing({ far, end }) {
     if (this.reps.length < FIRST) return "";
     const first = this.reps.slice(0, FIRST), usual = (key) => middle(first.map((r) => r[key]));
-    const allowed = SHORT * (usual("far") - usual("end")), [away, home] = this.rules.lowers === "back" ? ["up", "down"] : ["down", "up"];
+    const allowed = (this.rules.short ?? SHORT) * (usual("far") - usual("end")), [away, home] = this.rules.lowers === "back" ? ["up", "down"] : ["down", "up"];
     return usual("far") - far > allowed ? away : end - usual("end") > allowed ? home : "";
   }
 
@@ -246,6 +281,18 @@ export class Counter {
       if ((v - from.v - step) * up <= 0) first = t;
       if ((to.v - step - v) * up <= 0) { last = t; arrived = true; }
     }
+    if (this.rules.settles && from === this.home) first = this.leaves(from, to.v - from.v);
     return [first, last];
+  }
+
+  /** When the body left its resting position: the last moment it had not got further for a while. */
+  leaves(from, size) {
+    const path = this.path.filter(([t]) => t >= from.t), gone = path.findIndex(([, v]) => v - from.v > 0.3 * size);
+    let first = from.t;
+    path.slice(0, gone < 0 ? path.length : gone).forEach(([t, v], n) => {
+      const before = path.slice(0, n + 1).filter(([at]) => at >= t - SETTLED).map(([, value]) => value);
+      if (v - Math.min(...before) <= DRIFT * size) first = t;
+    });
+    return first;
   }
 }

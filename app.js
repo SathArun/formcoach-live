@@ -13,10 +13,12 @@ const TIPS = {
   curl: "Side view, working arm nearest the phone.", row: "Side view, working arm nearest the phone.",
   rdl: "Side view, whole body in the picture.", triceps: "Side view, elbow and hands in the picture at the top.",
   pushup: "Side view, phone low, whole body in the picture.",
+  "squat-goblet": "Side view, from head to feet in the picture. Hold the weight at your chest.",
+  "press-incline": "Side view, with the bench and your hands at the top in the picture.",
 };
 
 const rules = () => EXERCISES[$("exercise").value];
-const CHOICES = ["swing", "elbow", "hips", "hold"]; // faults that can be switched off
+const CHOICES = ["depth", "swing", "elbow", "hips", "hold"]; // faults that can be switched off
 const looking = () => faultsOf(rules()).filter((kind) => !CHOICES.includes(kind) || $(kind).checked);
 const focus = () => $("focus").value || null; // the one fault to work on
 const heard = () => (focus() ? [focus()] : looking());

@@ -24,6 +24,14 @@ export const FAULTS = {
     count: (n) => `${n} did not go all the way.`, none: "Every rep went all the way.",
     example: "Not all the way.", sample: "Not all the way down.", meaning: "The rep was shorter than your first three.", bones: [[13, 15]],
   },
+  depth: {
+    needs: "depth", name: "Depth", tracked: () => "your thighs should come down to about level.",
+    found: (rep) => rep.shallow, excess: (rep, rules) => (rep.thigh - rules.depth) / 10,
+    say: () => "Go deeper.", explain: "Bring your thighs down to level.",
+    screen: () => "Go deeper", detail: (rep) => `Thighs ${Math.round(rep.thigh)}\u00b0 above level`, note: "depth",
+    count: (n) => `You could go deeper on ${n}.`, none: "Every squat was deep enough.",
+    example: "Go deeper.", meaning: "Your thighs stayed clearly above level at the bottom.", bones: [[23, 25]],
+  },
   swing: {
     needs: "swing", name: "Swing", tracked: (rules) => (rules.lean ? "your upper body should not come up." : "your upper body should stay still."),
     found: (rep) => rep.swung, excess: (rep, rules) => rep.swing / rules.swing - 1,

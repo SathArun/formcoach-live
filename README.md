@@ -8,23 +8,26 @@ Store. After the first set it also works without a connection.
 
 | Pick an exercise | Learn the sounds | During the set | After the set |
 |---|---|---|---|
-| <img src="docs/start.png" width="210" alt="Start screen: exercise, lowering time, Start button and what is tracked"> | <img src="docs/sounds.png" width="210" alt="The list of sounds and what each means"> | <img src="docs/set.png" width="210" alt="During a set: rep 7, Too fast: 1.1 s, Keep elbow still, and the camera picture below"> | <img src="docs/summary.png" width="210" alt="Summary: the best and worst rep as stick figures, and the lowering time and faults of all 8 reps"> |
+| <img src="docs/start.png" width="210" alt="Start screen: goblet squat, lowering time, Start button and what is tracked"> | <img src="docs/sounds.png" width="210" alt="The list of sounds and what each means"> | <img src="docs/set.png" width="210" alt="During a set: rep 7, Too fast: 1.1 s, Keep elbow still, and the camera picture below"> | <img src="docs/summary.png" width="210" alt="Summary: the best and worst rep as stick figures, and the lowering time and faults of all 8 reps"> |
 
 The person in these pictures is simulated.
 
-> **Beta.** Checked on ten videos of two people. Not medical advice: if something hurts, stop and see a professional.
+> **Beta.** Checked on seventeen videos, fifteen of them of one person. Not medical advice: if something hurts, stop and see a professional.
 
 ## What it tracks
 
-| | Curl | One-arm row | Triceps extension | Romanian deadlift | Push-up |
+For all seven exercises it counts your reps, times the lowering against a target you set, and notices reps that stop short of your first
+three. On top of that:
+
+| | Swinging | Elbow moving | Stopping at the top | Hips sagging | Depth |
 |---|---|---|---|---|---|
-| Counts reps | yes | yes | yes | yes | yes |
-| Lowering time, against a target you set | yes | yes | yes | yes | yes |
-| Reps that stop short of your first three | yes | yes | yes | yes | yes |
-| Upper body swinging | yes | yes | yes | | |
-| Elbow moving | yes | | | | |
-| Stopping at the top | yes | yes | | | |
-| Hips sagging | | | | | yes |
+| Bicep curl | yes | yes | yes | | |
+| One-arm row | yes | | yes | | |
+| Triceps extension | yes | | | | |
+| Romanian deadlift | | | | | |
+| Push-up | | | | yes | |
+| Goblet squat | | | | | yes |
+| Incline dumbbell press | | | | | |
 
 ## Work on one thing
 
@@ -60,24 +63,27 @@ You get one correction per rep. If several things are wrong, they take turns. On
 | "Six." | Only the number: that rep was good |
 | "Too fast." | You lowered the weight too fast |
 | "Not all the way down." (or up) | The rep was clearly shorter than your first three |
+| "Go deeper." | Your thighs stayed clearly above level at the bottom of a squat |
 | "Don't swing." | Your upper body moved too much |
 | "Keep your elbow still." | Your upper arm moved, not only your forearm |
 | "Hold the top." | You turned around at once. You only hear this when the rest was right |
 | "Hips up." | Your hips sagged in a push-up |
 
-Ticks, swing, elbow, hold and hips can be turned off in the settings, where you also find the loudness, the camera, and what happens to your music.
+Ticks, depth, swing, elbow, hold and hips can be turned off in the settings, where you also find the loudness, the camera, and what happens to your music.
 
 ## Good to know
 
-- **Film from the side,** phone still, around hip height, with your whole upper body and hands in the picture (all of you for deadlifts and
-  push-ups). It says so when it cannot see you well.
+- **Film from the side,** phone still, around hip height, with your whole upper body and hands in the picture (all of you for deadlifts,
+  push-ups and squats). It says so when it cannot see you well.
 - **It ends the set by itself** when you stand still, or are out of view, for 8 seconds.
 - **Private:** the picture stays on the phone, and there is no video unless you ask for one. The page blocks connections to any address but its own, including the
   usage statistics that MediaPipe would otherwise send to Google.
 - **How exact:** the lowering time is typically within 0.2 s. Swing and elbow were compared with formcoach on 60 and 28 reps: no false
   alarms, and 2 clear swings missed. Holding the top: 1 false alarm in 4 real holds, so take that one as a hint. Hips: right on all 14 push-ups
-  compared.
-- **Limits:** reps of less than about half the movement are not counted. "Not all the way", and swinging on triceps extensions, have only been
+  compared. Goblet squat and incline press: all 74 reps of 7 videos counted and none too many, but the rules were tuned on those same videos, all
+  of one person. On the press the dumbbell hides the hand, so a single lowering time can be off by half a second or more. Depth: all 24 squats it
+  called too high were at least 10° above level in formcoach; it let 5 others pass that were 11° or 12°.
+- **Limits:** reps of less than about half the movement (on the press about 60%) are not counted. "Not all the way", and swinging on triceps extensions, have only been
   tested with a simulated person.
 
 ## The full analysis: formcoach
@@ -89,8 +95,8 @@ This app only checks what can be judged reliably while you lift. For everything 
 |---|---|---|
 | When | while you lift | afterwards, from a video |
 | Runs on | your phone's browser | Windows, Mac or Linux |
-| Exercises | 5 | 11, adding shoulder presses, pull-ups, goblet squat, chest-supported row and incline press |
-| Checks | tempo, full movement, swing, elbow, hold, hips | 5 to 7 per exercise, such as depth, lockout, squeeze, hips and head |
+| Exercises | 7 | 11, adding seated and standing shoulder press, pull-ups and chest-supported incline row |
+| Checks | tempo, full movement, depth, swing, elbow, hold, hips | 5 to 7 per exercise, such as depth, lockout, squeeze, hips and head |
 | Result | spoken corrections and a short summary | a score out of 100 per rep, what to fix first, and a coached video |
 | Remembers | nothing | your progress over time |
 

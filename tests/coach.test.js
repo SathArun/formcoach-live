@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Coach, grade, trouble } from "../coach.js";
-import { film, person, plank, times } from "./person.js";
+import { film, person, plank, squatter, times } from "./person.js";
 
 const curl = (v) => person({ bend: v });
 const REP = (down) => [[0.7, 125], [0.2, 125], [down, 0], [0.4, 0]];
@@ -145,4 +145,19 @@ test("hips in a push-up", () => {
   const down = [[1.6, 80], [0.2, 80], [0.7, 0], [0.4, 0]];
   const { heard } = run(film([[12, 0], ...times(2, down), [1, 0]], (v) => plank({ down: v, sag: v / 9 })), 1, false, "pushup");
   assert.deepEqual(heard.slice(4), ["1. Hips up. Keep your body in one line.", "2. Hips up."]);
+});
+
+test("depth of a squat", () => {
+  const rep = (down) => [[1.2, down], [0.2, down], [0.8, 0], [0.4, 0]], squat = (v) => squatter({ down: v });
+  const { heard, coach } = run(film([[12, 0], ...rep(105), ...rep(105), ...rep(130), [1, 0]], squat), 1, false, "squat-goblet");
+  assert.deepEqual(heard.slice(4), ["1. Go deeper. Bring your thighs down to level.", "2. Go deeper.", "3.", "(good)"]);
+  assert.match(coach.finish().said, /You could go deeper on 2/);
+});
+
+test("a squat needs the legs in view, not the hands", () => {
+  const { rules } = new Coach("squat-goblet", 1, {}).counter, points = squatter({});
+  assert.equal(trouble(points, 720, 1280, rules), "");
+  for (const n of [15, 16]) points[n].visibility = 0.1;
+  assert.equal(trouble(points, 720, 1280, rules), "");
+  assert.equal(trouble(points, 720, 1000, rules), "I can't see your feet");
 });

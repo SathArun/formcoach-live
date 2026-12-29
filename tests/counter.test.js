@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Counter, EXERCISES } from "../counter.js";
-import { film, person, plank, times } from "./person.js";
+import { film, person, plank, presser, squatter, times } from "./person.js";
 
 const POSES = {
   curl: (v) => person({ bend: v }),
@@ -9,8 +9,10 @@ const POSES = {
   rdl: (v) => person({ lean: v }),
   triceps: (v) => person({ bend: v, arm: 175 }),
   pushup: (v) => person({ lean: 80, bend: v }),
+  "squat-goblet": (v) => squatter({ down: v }),
+  "press-incline": presser,
 };
-const FAR = { curl: 125, row: 85, rdl: 65, triceps: 95, pushup: 80 };
+const FAR = { curl: 125, row: 85, rdl: 65, triceps: 95, pushup: 80, "squat-goblet": 120, "press-incline": 100 };
 
 function count(exercise, pictures) {
   const counter = new Counter(exercise), said = [];
@@ -83,7 +85,7 @@ test("resting with a slightly bent arm is not slow lowering", () => {
 });
 
 test("up and down are not mixed up: the short end is named for every exercise", () => {
-  const ends = { curl: "up", row: "up", rdl: "down", triceps: "down", pushup: "down" };
+  const ends = { curl: "up", row: "up", rdl: "down", triceps: "down", pushup: "down", "squat-goblet": "down", "press-incline": "down" };
   for (const [exercise, end] of Object.entries(ends)) {
     const short = reps(exercise, 1, 1).map(([s, v]) => [s, 0.68 * v]);
     const { reps: found } = count(exercise, film([[1, 0], ...reps(exercise, 4, 1), ...short, ...reps(exercise, 1, 1), [1, 0]], POSES[exercise]));
@@ -144,4 +146,24 @@ test("sagging hips are seen in a push-up, hips that are too high are not called 
   assert.deepEqual(set(0).map((rep) => rep.sagged), [false, false, false, false]);
   assert.deepEqual(set(9).map((rep) => rep.sagged), [true, true, true, true]);
   assert.deepEqual(set(-9).map((rep) => rep.sagged), [false, false, false, false]);
+});
+
+test("squats: too high is told from deep enough", () => {
+  const set = (down) => count("squat-goblet", film([[1, 0], ...times(4, [[1, down], [0.2, down], [0.7, 0], [0.4, 0]]), [0.5, 0]], POSES["squat-goblet"])).reps;
+  assert.deepEqual(set(130).map((rep) => [rep.shallow, Math.round(rep.thigh)]), times(4, [[false, 0]]));
+  for (const rep of set(100)) assert.ok(rep.shallow && rep.thigh > 18 && rep.thigh < 24, `${rep.thigh}`);
+});
+
+test("picking the weight up before a squat and putting it down after is not a rep", () => {
+  const floor = film([[1, 0], [1, 110], [0.5, 110], [1, 0], [1, 0]], (v) => squatter({ down: v, low: v > 40 }));
+  const again = floor.map(([t, points]) => [t + 25, points]);
+  const set = film([...reps("squat-goblet", 6, 1), [1, 0]], POSES["squat-goblet"], { start: 4.5 });
+  assert.equal(count("squat-goblet", [...floor, ...set, ...again]).reps.length, 6);
+  assert.equal(count("squat-goblet", floor).reps.length, 0);
+});
+
+test("an incline press only counts lying back with the hands up", () => {
+  const parts = [[1, 0], ...reps("press-incline", 4, 1), [0.5, 0]];
+  assert.equal(count("press-incline", film(parts, (v) => person({ lean: 10, bend: v, arm: 175 }))).reps.length, 0); // sitting up
+  assert.equal(count("press-incline", film(parts, (v) => person({ lean: 60, bend: v }))).reps.length, 0); // arms hanging
 });

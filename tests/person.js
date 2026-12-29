@@ -27,6 +27,22 @@ export function film(parts, pose, { fps = 30, start = 0, from = 0 } = {}) {
 
 export const times = (n, parts) => Array.from({ length: n }, () => parts).flat();
 
+/** The same person squatting with a weight at the chest, facing right. `down` bends the knee; `low` puts the hands at the feet. */
+export function squatter({ down = 0, low = false }) {
+  const points = person({ lean: 0.25 * down, arm: 20, bend: 130 }), hip = { x: 360, y: 0 }, thigh = rad(0.7 * down), shin = rad(0.3 * down);
+  const knee = { x: hip.x + 170 * Math.sin(thigh), y: hip.y + 170 * Math.cos(thigh) }, ankle = { x: knee.x - 170 * Math.sin(shin), y: knee.y + 170 * Math.cos(shin) };
+  const drop = 1100 - ankle.y, moved = (p) => ({ ...p, y: p.y - 700 + drop }); // the feet stay on the floor
+  return points.map((p, n) => {
+    if (low && n >= 15 && n <= 20) return { x: ankle.x + 60, y: 1080, visibility: 0.9 };
+    if (n === 25 || n === 26) return { ...knee, y: knee.y + drop, visibility: 0.9 };
+    if (n >= 27) return { ...ankle, y: ankle.y + drop, visibility: 0.9 };
+    return moved(p);
+  });
+}
+
+/** The same person on an incline bench, pressing. `down` bends the elbow and lowers the upper arm with it. */
+export const presser = (down) => person({ lean: 60, bend: down, arm: 180 - 1.3 * down });
+
 /** The same person in a push-up, facing right. `down` bends the elbow, `sag` lowers the hips by this many percent of the body. */
 export function plank({ down = 0, sag = 0 }) {
   const points = person({ lean: 80, bend: down }), shoulder = points[11], hip = points[23];

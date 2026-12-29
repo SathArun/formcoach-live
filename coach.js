@@ -1,6 +1,6 @@
 // What to say and when. Like the counter it knows nothing of the camera, so it can be tested on its own.
 
-import { Counter, EXERCISES } from "./counter.js";
+import { Counter, EXERCISES, needed } from "./counter.js";
 import { FAULTS, faultsOf, grade } from "./faults.js";
 
 const COUNTDOWN = 10; // seconds to walk into place
@@ -11,15 +11,15 @@ const BEAT = 0.5; // seconds between the ticks while the weight goes down
 const KEEP = 20; // seconds of movement to remember until it is clear whether it was a rep
 const WALK = 2; // seconds it takes at least to walk up and press Stop: a "rep" in that time is the walk
 
-const NEEDED = [[11, "shoulders"], [13, "elbows"], [15, "hands"], [23, "hips"]];
+const NAMES = { 11: "shoulders", 13: "elbows", 15: "hands", 23: "hips", 25: "knees", 27: "feet" };
 
 /** What stops the body from being followed, or "" if nothing does. */
-export function trouble(points, width, height) {
+export function trouble(points, width, height, rules = {}) {
   if (!points) return "I can't see you";
-  const better = NEEDED.reduce((sum, [n]) => sum + points[n].visibility - points[n + 1].visibility, 0) >= 0 ? 0 : 1; // the side seen best
-  for (const [n, name] of NEEDED) {
+  const joints = needed(rules), better = joints.reduce((sum, n) => sum + points[n].visibility - points[n + 1].visibility, 0) >= 0 ? 0 : 1; // the side seen best
+  for (const n of joints) {
     const p = points[n + better];
-    if (p.x < 0 || p.x > width || p.y < 0 || p.y > height || p.visibility < 0.4) return `I can't see your ${name}`;
+    if (p.x < 0 || p.x > width || p.y < 0 || p.y > height || p.visibility < 0.4) return `I can't see your ${NAMES[n]}`;
   }
   const [a, b, hip] = [points[11], points[12], points[23]];
   if (Math.abs(a.x - b.x) > 0.6 * Math.hypot(a.x - hip.x, a.y - hip.y)) return "Turn sideways to the phone";
@@ -49,7 +49,7 @@ export class Coach {
   see(t, points, width, height) {
     this.began ??= t;
     if (this.stage === "countdown") return this.countDown(t);
-    if (this.stage === "checking") return this.check(t, trouble(points, width, height));
+    if (this.stage === "checking") return this.check(t, trouble(points, width, height, this.counter.rules));
     const rep = this.counter.see(t, points);
     if (points) this.film.push({ t, points });
     if (rep) {
