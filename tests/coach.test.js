@@ -8,7 +8,7 @@ const REP = (down) => [[0.7, 125], [0.2, 125], [down, 0], [0.4, 0]];
 
 function run(pictures, target = 1.5, aloud = false, exercise = "curl") {
   const heard = [], shown = [];
-  const coach = new Coach(exercise, target, { say: (w) => heard.push(w), chime: (k) => heard.push(`(${k})`), show: (...a) => shown.push(a) }, aloud);
+  const coach = new Coach(exercise, target, { say: (w) => heard.push(w), chime: (k) => heard.push(`(${k})`), show: (...a) => shown.push(a) }, { aloud });
   let over = null;
   for (const [t, points] of pictures) if (over === null && coach.see(t, points, 720, 1280)) over = t;
   return { coach, heard, shown, over };
@@ -95,4 +95,13 @@ test("a rep that stops short is called out instead of its time", () => {
   const { coach, heard } = run(film([[12, 0], ...times(3, full), ...low, ...full, ...bent, ...full, [1, 0]], curl));
   assert.deepEqual(heard.filter((w) => /^\d/.test(w)), ["1.", "2.", "3.", "4. Not all the way up.", "5.", "6. Not all the way down.", "7."]);
   assert.match(coach.finish().said, /2 did not go all the way/);
+});
+
+test("swinging is said, explained once, and takes turns with the tempo", () => {
+  const swing = (v) => person({ bend: v, lean: 0.12 * v }); // 15 degrees at the top
+  const slow = run(film([[12, 0], ...times(2, REP(2)), [1, 0]], swing));
+  assert.deepEqual(slow.heard.slice(4), ["1. Don't swing. Keep your back still.", "2. Don't swing."]);
+  assert.match(slow.coach.finish().said, /You swung on 2/);
+  const fast = run(film([[12, 0], ...times(4, REP(1.2)), [1, 0]], swing));
+  assert.deepEqual(fast.heard.slice(4), ["1. Too fast. Take longer to lower.", "2. Don't swing. Keep your back still.", "3. Too fast.", "4. Don't swing."]);
 });

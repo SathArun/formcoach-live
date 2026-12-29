@@ -104,3 +104,22 @@ test("the lowering is noticed at once, runs on while it lasts, and is given once
     }
   }
 });
+
+test("swing: seen where it matters, and only when it is there", () => {
+  const moving = {
+    curl: (v) => person({ bend: v, lean: -0.1 * v }),
+    row: (v) => person({ bend: v, lean: 70 - 0.25 * v }),
+    triceps: (v) => person({ bend: v, arm: 175, lean: 0.13 * v }),
+  };
+  for (const exercise of Object.keys(EXERCISES)) {
+    const parts = [[1, 0], ...reps(exercise, 4, 1), [0.5, 0]];
+    assert.ok(count(exercise, film(parts, POSES[exercise])).reps.every((rep) => !rep.swung), exercise);
+    if (moving[exercise]) assert.ok(count(exercise, film(parts, moving[exercise])).reps.every((rep) => rep.swung), exercise);
+  }
+});
+
+test("one wrong picture is not a swing", () => {
+  const pictures = film([[1, 0], ...reps("curl", 4, 1), [0.5, 0]], POSES.curl);
+  for (let i = 40; i < pictures.length; i += 31) pictures[i][1] = person({ lean: 40 });
+  assert.ok(count("curl", pictures).reps.every((rep) => !rep.swung));
+});

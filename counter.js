@@ -6,12 +6,12 @@
 const EAR = 7, SHOULDER = 11, ELBOW = 13, WRIST = 15, HIP = 23, KNEE = 25, ANKLE = 27; // left; the right one is the next number
 
 // `ready`: the body is where a rep can start. `over`: where it can end, less strict because the last rep often runs into putting the
-// weight down.
+// weight down. `swing`: degrees the torso may move; without it the torso is meant to move, or swinging is no issue.
 export const EXERCISES = {
-  curl: { name: "Bicep curl", target: 1.5, lowers: "back", least: 40, ready: (b) => b.lean < 35 && b.bend < 60, over: (b) => b.bend < 70 },
-  row: { name: "One-arm row", target: 1.5, lowers: "back", least: 40, ready: (b) => b.lean > 35 && b.bend < 70, over: (b) => b.bend < 80 },
+  curl: { name: "Bicep curl", target: 1.5, lowers: "back", least: 40, swing: 8, ready: (b) => b.lean < 35 && b.bend < 60, over: (b) => b.bend < 70 },
+  row: { name: "One-arm row", target: 1.5, lowers: "back", least: 40, swing: 14, ready: (b) => b.lean > 35 && b.bend < 70, over: (b) => b.bend < 80 },
   rdl: { name: "Romanian deadlift", target: 1.5, lowers: "out", least: 25, ready: (b) => b.lean < 30 && b.bend < 60, over: (b) => b.lean < 35 },
-  triceps: { name: "Triceps extension", target: 1.5, lowers: "out", least: 40, ready: (b) => b.lean < 45 && b.bend < 70 && b.handsUp, over: (b) => b.bend < 80 && b.handsUp },
+  triceps: { name: "Triceps extension", target: 1.5, lowers: "out", least: 40, swing: 8, ready: (b) => b.lean < 45 && b.bend < 70 && b.handsUp, over: (b) => b.bend < 80 && b.handsUp },
   pushup: { name: "Push-up", target: 1.0, lowers: "out", least: 40, ready: (b) => b.lean > 50 && b.bend < 60, over: (b) => b.lean > 45 && b.bend < 70 },
 };
 
@@ -32,11 +32,16 @@ const SHORT = 0.2; // part of the movement that may be missing
 
 const middle = (list) => [...list].sort((a, b) => a - b)[list.length >> 1];
 
+const between = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+
 function angle(a, b, c) {
   const one = Math.atan2(a.y - b.y, a.x - b.x), two = Math.atan2(c.y - b.y, c.x - b.x);
   const turn = Math.abs(((one - two) * 180) / Math.PI) % 360;
   return turn > 180 ? 360 - turn : turn;
 }
+
+/** Direction from the hip to the shoulder in degrees: 0 = upright, positive = to the right. */
+const tilt = (hip, shoulder) => (Math.atan2(shoulder.x - hip.x, hip.y - shoulder.y) * 180) / Math.PI;
 
 /** The body as this app sees it. `points` are the 33 points of MediaPipe in pixels, `side` is 0 (left) or 1 (right). */
 export function posture(points, side) {
@@ -45,6 +50,9 @@ export function posture(points, side) {
     bend: 180 - angle(shoulder, at(ELBOW), at(WRIST)),
     lean: (Math.atan2(Math.abs(shoulder.x - hip.x), hip.y - shoulder.y) * 180) / Math.PI,
     handsUp: at(WRIST).y < shoulder.y,
+    tilt: tilt(hip, shoulder),
+    // Both sides together: pulling with one arm turns the shoulders, which is not swinging.
+    tiltBoth: tilt(between(points[HIP], points[HIP + 1]), between(points[SHOULDER], points[SHOULDER + 1])),
   };
 }
 
@@ -56,6 +64,7 @@ export class Counter {
     this.lookingAt = 0; // above 0: the right side is seen better
     this.raw = [];
     this.path = []; // [time, value] since the last rep ended
+    this.tilts = []; // [time, tilt of the torso] of the last few seconds
     this.value = null;
     this.lowered = 0; // seconds, of the latest lowering
     this.lowering = null; // the lowering that is going on now, see watch
@@ -78,6 +87,7 @@ export class Counter {
     if (Number.isNaN(now)) return null;
     this.raw = [...this.raw.slice(-2), now];
     const clean = middle(this.raw); // one wrong picture does not count
+    this.tilts.push([t, this.exercise === "row" ? Math.abs(body.tiltBoth) : body.tilt]);
     const passed = t - (this.t ?? t);
     this.t = t;
     this.value = this.value === null || passed > 1 ? clean : this.value + (clean - this.value) * (1 - Math.exp(-passed / SMOOTH));
@@ -163,8 +173,19 @@ export class Counter {
     rep.far = far.v;
     rep.end = end.v;
     rep.missing = this.missing(rep);
+    rep.swing = this.swing(rep);
+    rep.swung = rep.swing > this.rules.swing;
     this.reps.push(rep);
     return rep;
+  }
+
+  /** How far the torso moved from where it was when the rep began, in degrees. In a row only coming up counts. */
+  swing({ began, ended }) {
+    const start = middle(this.tilts.filter(([t]) => Math.abs(t - began) < 0.1).map(([, v]) => v));
+    const during = this.tilts.filter(([t]) => t >= began && t <= ended).map(([, v]) => v);
+    this.tilts = this.tilts.filter(([t]) => t > ended - 1);
+    const calm = during.slice(4).map((_, n) => middle(during.slice(n, n + 5))); // single wrong pictures do not count
+    return Math.max(0, ...calm.map((v) => (this.exercise === "row" ? start - v : Math.abs(v - start))));
   }
 
   /** Where this rep fell clearly short of the first ones: "up", "down" or "". */

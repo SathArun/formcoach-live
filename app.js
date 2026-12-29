@@ -28,7 +28,7 @@ const target = () => Number(kept.get(`target-${$("exercise").value}`, EXERCISES[
 
 function fill() {
   for (const [key, { name }] of Object.entries(EXERCISES)) $("exercise").add(new Option(name, key));
-  for (const id of ["exercise", "camera", "music", "loudness", "aloud"]) {
+  for (const id of ["exercise", "camera", "music", "loudness", "aloud", "swing"]) {
     const known = [...$(id).options].map((option) => option.value), last = kept.get(id, known[0]);
     $(id).value = known.includes(last) ? last : known[0];
     $(id).addEventListener("change", () => { kept.set(id, $(id).value); refresh(); });
@@ -83,7 +83,7 @@ async function start() {
     if (set !== mine) return release(mine);
     pose.detectForVideo(video, performance.now()); // the first one is slow: get it over with
     mine.stream.getVideoTracks()[0].addEventListener("ended", () => set === mine && finish(null));
-    mine.coach = new Coach(exercise, target(), { say: speak, chime: (kind) => chime(...TONES[kind]), show: display }, $("aloud").value === "on");
+    mine.coach = new Coach(exercise, target(), { say: speak, chime: (kind) => chime(...TONES[kind]), show: display }, { aloud: $("aloud").value === "on", swing: $("swing").value === "on" });
     next(mine);
   } catch (error) {
     if (set === mine) fail(error);
@@ -144,11 +144,12 @@ function finish(pressed) {
   $("verdict").textContent = said;
   const longest = Math.max(coach.target, ...reps.map((rep) => rep.lowering));
   $("reps").replaceChildren(...reps.map((rep, n) => {
-    const row = document.createElement("li"), bar = document.createElement("i"), time = document.createElement("b");
+    const row = document.createElement("li"), bar = document.createElement("i"), time = document.createElement("b"), note = document.createElement("span");
     row.className = grade(rep.lowering, coach.target);
     bar.style.width = `${(100 * rep.lowering) / longest}%`;
     time.textContent = `${rep.lowering.toFixed(1)} s`;
-    row.append(String(n + 1), bar, time);
+    note.textContent = [rep.missing && "short", rep.swung && coach.swing && "swing"].filter(Boolean).join(", ");
+    row.append(String(n + 1), bar, note, time);
     return row;
   }));
   show("done");

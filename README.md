@@ -2,7 +2,8 @@
 
 A tempo coach for the gym, in the browser of your phone. It follows your body with the camera, counts your reps out loud, and tells you
 when you lower the weight too fast: "Six. Too fast." While you lower it ticks every half second and chimes when it took long enough,
-and it says when a rep stops short of your first three: "Seven. Not all the way down."
+and it says when a rep stops short of your first three: "Seven. Not all the way down." On curls, rows and triceps extensions
+it also tells you not to swing your upper body.
 
 **Try it: https://satharun.github.io/formcoach-live/** On an iPhone, use Share, then Add to Home Screen. After the first set it also works
 without a connection.

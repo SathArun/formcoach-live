@@ -31,8 +31,9 @@ export function trouble(points, width, height) {
 
 export class Coach {
   /** `say(words)`, `chime(kind)` and `show(big, cue, kind)` are called when there is something to tell. */
-  constructor(exercise, target, { say, chime, show }, aloud = true) {
-    Object.assign(this, { target, say, chime, show, aloud }); // `aloud`: also tick while the weight goes down
+  constructor(exercise, target, { say, chime, show }, { aloud = true, swing = true } = {}) {
+    Object.assign(this, { target, say, chime, show, aloud, swing }); // `aloud`: also tick while the weight goes down
+    this.explained = new Set();
     this.counter = new Counter(exercise);
     this.stage = "countdown";
     this.left = COUNTDOWN + 1;
@@ -116,11 +117,18 @@ export class Coach {
       return;
     }
     // Say what was wrong with the rep: "slower" could also mean that it was slow. The first time, also what to do.
-    const cue = { good: "", off: " Too fast.", bad: " Much too fast." }[how];
-    this.say(`${n}.${cue}${cue && !this.explained ? " Take longer to lower." : ""}`);
-    if (cue) this.explained = true;
-    if (how === "good" && !praised) this.chime("good");
-    this.show(String(n), `${how === "good" ? "Good" : "Too fast"}: ${rep.lowering.toFixed(1)} s`, how);
+    const cues = [];
+    if (how !== "good") cues.push(["fast", how === "off" ? "Too fast." : "Much too fast.", "Take longer to lower."]);
+    if (rep.swung && this.swing) cues.push(["swing", "Don't swing.", "Keep your back still."]);
+    const cue = cues.find(([kind]) => kind !== this.told) ?? cues[0]; // one thing at a time: two problems take turns
+    this.told = cue?.[0];
+    const words = [`${n}.`];
+    if (cue) words.push(cue[1]);
+    if (cue && !this.explained.has(cue[0])) words.push(cue[2]);
+    if (cue) this.explained.add(cue[0]);
+    this.say(words.join(" "));
+    if (!cue && !praised) this.chime("good");
+    this.show(String(n), `${how === "good" ? "Good" : "Too fast"}: ${rep.lowering.toFixed(1)} s${rep.swung && this.swing ? "\nDon't swing" : ""}`, how === "good" && cue ? "off" : how);
   }
 
   /** The set is over. `pressed` is the time Stop was pressed, or null if it ended by itself. */
@@ -134,7 +142,8 @@ export class Coach {
     const said = `Lowering ${average.toFixed(1)} seconds on average, aim for ${this.target}. ` +
       (good === reps.length ? "Every rep was slow enough." : good ? `${good} of ${reps.length} were slow enough.` : `Best was rep ${best}.`);
     const short = reps.filter((rep) => rep.missing).length;
-    return { reps, total, said: said + (short ? ` ${short} did not go all the way.` : "") };
+    const swung = this.swing ? reps.filter((rep) => rep.swung).length : 0;
+    return { reps, total, said: said + (short ? ` ${short} did not go all the way.` : "") + (swung ? ` You swung on ${swung}.` : "") };
   }
 }
 
