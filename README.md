@@ -4,7 +4,8 @@ A gym coach in the browser of your phone. It follows your body with the camera, 
 "Six. Too fast."
 
 **Try it: https://satharun.github.io/formcoach-live/** On an iPhone, use Share, then Add to Home Screen. Nothing to install from the App
-Store. After the first set it also works without a connection.
+Store. After the first set it also works without a connection. A new version is fetched while you use the old one, and used the next time you
+open the app.
 
 | Pick an exercise | Learn the sounds | During the set | After the set |
 |---|---|---|---|
@@ -142,17 +143,19 @@ What took the most care here:
 - **Hidden joints.** On the incline press the dumbbell covers the wrist and the elbow angle jumps around, so the app follows the height of the
   hand instead.
 - **No connection, no leaks.** The phone keeps a copy of the model and the code, so it works offline, and the page may not connect to any
-  other address.
+  other address. An update is only used once every file of it has arrived, so weak signal in a gym cannot leave half of it.
 - **Checking.** The phone's model was run on real videos, and the reps and times were compared with formcoach's. That shows how well the two
   agree, not that either agrees with a trainer.
 
 ## Development
 
 There is nothing to build. `python -m http.server` in this folder, then open `http://localhost:8000`. `npm test` runs the tests, which use a
-drawn person. Please do not add videos or tracking data of real people.
+drawn person. After every change run `npm run stamp`: it writes a new version into `offline.js`, and without it phones keep the old one (a
+test checks this). Please do not add videos or tracking data of real people.
 
 `counter.js` finds the reps, `coach.js` decides what to say, `faults.js` lists everything that can be wrong with a rep, `replay.js`
-shows the best and worst rep, `record.js` films the set, `highlight.js` makes the clip, `phone.js` does camera, sound and screen, `app.js` ties them together.
+shows the best and worst rep, `record.js` films the set, `highlight.js` makes the clip, `phone.js` does camera, sound and screen, `offline.js` keeps the copy on
+the phone, `app.js` ties them together.
 
 ## Credits
 The lowering targets come from a workout-coach prompt by [Arshman Khalid](https://arshmankhalid.com)

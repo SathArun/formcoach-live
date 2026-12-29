@@ -287,12 +287,13 @@ export class Counter {
 
   /** When the body left its resting position: the last moment it had not got further for a while. */
   leaves(from, size) {
-    const path = this.path.filter(([t]) => t >= from.t), gone = path.findIndex(([, v]) => v - from.v > 0.3 * size);
-    let first = from.t;
-    path.slice(0, gone < 0 ? path.length : gone).forEach(([t, v], n) => {
-      const before = path.slice(0, n + 1).filter(([at]) => at >= t - SETTLED).map(([, value]) => value);
-      if (v - Math.min(...before) <= DRIFT * size) first = t;
-    });
+    const path = this.path.filter(([t]) => t >= from.t);
+    let first = from.t, old = 0; // `old`: the first one that still counts as a moment ago
+    for (let n = 0; n < path.length && path[n][1] - from.v <= 0.3 * size; n++) {
+      const [t, v] = path[n];
+      while (path[old][0] < t - SETTLED) old++;
+      if (v - Math.min(...path.slice(old, n + 1).map(([, value]) => value)) <= DRIFT * size) first = t;
+    }
     return first;
   }
 }

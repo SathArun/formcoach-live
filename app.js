@@ -390,4 +390,12 @@ $("make").addEventListener("click", makeClip);
 $("saveClip").addEventListener("click", saveClip);
 $("stop").addEventListener("click", () => finish(performance.now() / 1000));
 $("other").addEventListener("click", () => leave($("other"), () => { stopReplay(); show("setup"); }));
-navigator.serviceWorker?.register("./offline.js").catch(() => { /* works, but only with a connection */ });
+
+/** Keeps a copy for the gym. A new version that arrived since the last time is switched on now, before anything is started. */
+async function keepCopy() {
+  const worker = navigator.serviceWorker, { waiting } = await worker.register("./offline.js");
+  if (!waiting) return;
+  worker.addEventListener("controllerchange", () => { if (!$("setup").hidden) location.reload(); }, { once: true });
+  waiting.postMessage("switch");
+}
+if (navigator.serviceWorker) keepCopy().catch(() => { /* works, but only with a connection */ });

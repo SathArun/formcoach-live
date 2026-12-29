@@ -1,7 +1,21 @@
 import assert from "node:assert/strict";
-import { beforeEach, test } from "node:test";
+import { beforeEach, mock, test } from "node:test";
 
-const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+// Time only passes in wait(), so a busy computer makes no difference.
+let clock = 0;
+mock.timers.enable({ apis: ["setTimeout"] });
+const wait = async (ms) => {
+  for (const end = clock + ms; clock < end; clock += 5) {
+    mock.timers.tick(5);
+    await new Promise((done) => setImmediate(done)); // lets everything that waited for this go on
+  }
+};
+const outcome = async (promise) => {
+  let answer;
+  promise.then((it) => { answer = it; });
+  await wait(3000);
+  return answer;
+};
 
 /** The voice of an iPhone with its faults: what is said right after a cancel is never spoken and blocks the queue. */
 class Voice {
@@ -12,9 +26,9 @@ class Voice {
   get pending() { return this.queue.some((said) => !said.begun); }
   getVoices() { return []; }
   resume() { this.paused = false; this.next(); }
-  cancel() { this.queue = []; this.cancelled = performance.now(); clearTimeout(this.timer); }
+  cancel() { this.queue = []; this.cancelled = clock; clearTimeout(this.timer); }
   speak(said) {
-    said.lost = performance.now() - this.cancelled < 50 || this.broken-- > 0;
+    said.lost = clock - this.cancelled < 50 || this.broken-- > 0;
     this.queue.push(said);
     this.next();
   }
@@ -70,9 +84,9 @@ test("only the newest cue is said when several come at once", async () => {
 
 test("it tells when the phone has no working voice", async () => {
   use({ broken: 99 });
-  assert.equal(await speak("Ready"), false);
+  assert.equal(await outcome(speak("Ready")), false);
   use();
-  assert.equal(await speak("Ready"), true);
+  assert.equal(await outcome(speak("Ready")), true);
 });
 
 test("a voice that does not report its start is not made to repeat itself", async () => {
