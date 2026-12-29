@@ -69,7 +69,7 @@ export class Coach {
     const left = Math.ceil(COUNTDOWN - (t - this.began));
     if (left < this.left) {
       this.left = left;
-      if (left > 0) this.show(String(left), "Get into place");
+      if (left > 0) this.show(String(left), "Get into place", "count");
       if (left > 0 && left <= 3) this.chime("tick");
     }
     if (left <= 0) this.stage = "checking";

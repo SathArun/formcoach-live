@@ -120,9 +120,10 @@ async function load() {
 }
 
 function display(big, cue, kind = "") {
-  $("big").textContent = big;
+  const words = kind === "words"; // a message instead of a number
+  $("big").textContent = words ? "" : big;
   $("big").className = kind;
-  $("cue").textContent = cue;
+  $("cue").textContent = words ? big : cue;
   $("cue").className = kind;
 }
 

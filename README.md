@@ -8,7 +8,7 @@ Store. After the first set it also works without a connection.
 
 | Pick an exercise | Learn the sounds | During the set | After the set |
 |---|---|---|---|
-| <img src="docs/start.png" width="210" alt="Start screen: exercise, lowering time, Start button and what is tracked"> | <img src="docs/sounds.png" width="210" alt="The list of sounds and what each means"> | <img src="docs/set.png" width="210" alt="During a set: a large 7, Too fast: 1.1 s, Keep elbow still"> | <img src="docs/summary.png" width="210" alt="Summary: the best and worst rep as stick figures, and the lowering time and faults of all 8 reps"> |
+| <img src="docs/start.png" width="210" alt="Start screen: exercise, lowering time, Start button and what is tracked"> | <img src="docs/sounds.png" width="210" alt="The list of sounds and what each means"> | <img src="docs/set.png" width="210" alt="During a set: rep 7, Too fast: 1.1 s, Keep elbow still, and the camera picture below"> | <img src="docs/summary.png" width="210" alt="Summary: the best and worst rep as stick figures, and the lowering time and faults of all 8 reps"> |
 
 The person in these pictures is simulated.
 
