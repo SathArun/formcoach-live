@@ -1,9 +1,11 @@
 // What the phone does: sound, voice, the camera and keeping the screen on.
 
 let sound = null;
+let loudness = 0.5;
 
-/** iPhones only allow sound after a tap, so call this from one. `music` is "ambient" (alongside) or "transient" (turned down). */
-export function openSound(music) {
+/** iPhones only allow sound after a tap, so call this from one. `music` is "ambient" (alongside) or "transient" (turned down). `loud`: 0 to 1. */
+export function openSound(music, loud) {
+  loudness = loud;
   try {
     if (navigator.audioSession) navigator.audioSession.type = music;
   } catch { /* an older phone decides for itself */ }
@@ -18,7 +20,7 @@ export function chime(...pitches) {
     const tone = sound.createOscillator(), volume = sound.createGain(), t = sound.currentTime + 0.11 * n;
     tone.frequency.value = pitch;
     volume.gain.setValueAtTime(0.0001, t);
-    volume.gain.exponentialRampToValueAtTime(0.5, t + 0.02);
+    volume.gain.exponentialRampToValueAtTime(0.5 * loudness, t + 0.02);
     volume.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);
     tone.connect(volume).connect(sound.destination);
     tone.start(t);
@@ -32,7 +34,8 @@ export function speak(words) {
   if (speechSynthesis.speaking || speechSynthesis.pending) speechSynthesis.cancel();
   const said = new SpeechSynthesisUtterance(words);
   said.lang = "en-US";
-  said.rate = 1.1;
+  said.rate = 1;
+  said.volume = loudness;
   speechSynthesis.speak(said);
 }
 

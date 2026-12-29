@@ -27,7 +27,7 @@ const target = () => Number(kept.get(`target-${$("exercise").value}`, EXERCISES[
 
 function fill() {
   for (const [key, { name }] of Object.entries(EXERCISES)) $("exercise").add(new Option(name, key));
-  for (const id of ["exercise", "camera", "music"]) {
+  for (const id of ["exercise", "camera", "music", "loudness"]) {
     const known = [...$(id).options].map((option) => option.value), last = kept.get(id, known[0]);
     $(id).value = known.includes(last) ? last : known[0];
     $(id).addEventListener("change", () => { kept.set(id, $(id).value); refresh(); });
@@ -67,7 +67,7 @@ async function start() {
   const video = $("video"), exercise = $("exercise").value;
   const mine = set = { sleep: keepAwake() };
   $("problem").textContent = "";
-  openSound($("music").value);
+  openSound($("music").value, Number($("loudness").value));
   speak("Get into place"); // has to come straight from the tap, or the iPhone stays silent
   $("name").textContent = EXERCISES[exercise].name;
   display("Getting ready", "", "words");
@@ -161,5 +161,5 @@ $("start").addEventListener("click", start);
 $("again").addEventListener("click", start);
 $("stop").addEventListener("click", () => finish(performance.now() / 1000));
 $("other").addEventListener("click", () => show("setup"));
-$("try").addEventListener("click", () => { openSound($("music").value); chime(...TONES.good); speak("Six. Slower."); });
+$("try").addEventListener("click", () => { openSound($("music").value, Number($("loudness").value)); chime(...TONES.good); speak("Six. Too fast."); });
 navigator.serviceWorker?.register("./offline.js").catch(() => { /* works, but only with a connection */ });

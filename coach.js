@@ -89,10 +89,12 @@ export class Coach {
 
   tell(rep) {
     const n = this.reps.length, how = grade(rep.lowering, this.target);
-    const cue = { good: "", off: " Slower.", bad: " Much slower." }[how];
-    this.say(`${n}.${cue}`);
+    // Say what was wrong with the rep: "slower" could also mean that it was slow. The first time, also what to do.
+    const cue = { good: "", off: " Too fast.", bad: " Much too fast." }[how];
+    this.say(`${n}.${cue}${cue && !this.explained ? " Take longer to lower." : ""}`);
+    if (cue) this.explained = true;
     if (how === "good") this.chime("good");
-    this.show(String(n), `${rep.lowering.toFixed(1)} s: ${{ good: "good", off: "go slower", bad: "go much slower" }[how]}`, how);
+    this.show(String(n), `${how === "good" ? "Good" : "Too fast"}: ${rep.lowering.toFixed(1)} s`, how);
   }
 
   /** The set is over. `pressed` is the time Stop was pressed, or null if it ended by itself. */

@@ -16,8 +16,10 @@ function run(pictures, target = 1.5) {
 
 test("a set from the countdown to the end", () => {
   const { coach, heard, shown, over } = run(film([[12, 0], ...REP(0.6), ...REP(1.2), ...REP(2.2), [12, 0]], curl));
-  assert.deepEqual(heard, ["(tick)", "(tick)", "(tick)", "Ready", "1. Much slower.", "2. Slower.", "3.", "(good)"]);
+  assert.deepEqual(heard, ["(tick)", "(tick)", "(tick)", "Ready", "1. Much too fast. Take longer to lower.", "2. Too fast.", "3.", "(good)"]);
   assert.deepEqual(shown[0].slice(0, 1), ["10"]);
+  assert.match(shown.at(-2)[1], /^Too fast: \d\.\d s$/);
+  assert.match(shown.at(-1)[1], /^Good: \d\.\d s$/);
   assert.ok(over > 25 && over < 30, `${over}`);
   const { total, said } = coach.finish();
   assert.equal(total, "3 reps");
