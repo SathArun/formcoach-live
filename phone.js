@@ -64,10 +64,11 @@ export async function speak(words) {
 
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 
-export function openCamera(facing) {
+export function openCamera(facing, fps = 30) {
   if (!navigator.mediaDevices) throw new Error("this browser gives no access to the camera.");
   return navigator.mediaDevices.getUserMedia({
-    audio: false, video: { facingMode: facing, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } },
+    // Wide on purpose: held upright, an iPhone then films upright. Asked for a tall picture it films a wide part of it.
+    audio: false, video: { facingMode: facing, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: fps } },
   });
 }
 

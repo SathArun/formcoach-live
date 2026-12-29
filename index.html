@@ -16,11 +16,18 @@
 <body>
 <main id="setup">
   <h1>Tempo coach</h1>
-  <p>Counts your reps and corrects you out loud while you lift. Nothing is recorded, and the picture stays on the phone.</p>
+  <p>Counts your reps and corrects you out loud while you lift. The picture stays on the phone, and no video is made unless you ask for one.</p>
   <label>Exercise <select id="exercise"></select></label>
   <label>Work on <select id="focus"></select></label>
   <label for="less">Lower in at least</label>
   <div class="row target"><button id="less" aria-label="Shorter">&minus;</button><output id="target"></output><button id="more" aria-label="Longer">+</button></div>
+  <div id="recording">
+    <label class="check"><input type="checkbox" id="record"> Record this set</label>
+    <div id="recordMore" hidden>
+      <label>Pictures a second <select id="fps"><option value="30">30, like most videos</option><option value="60">60, for a smoother video</option></select></label>
+      <p class="small">Without sound. You can save the video after the set.</p>
+    </div>
+  </div>
   <button id="start" class="main">Start</button>
   <p id="problem" role="alert"></p>
   <p id="tip"></p>
@@ -53,6 +60,10 @@
 <main id="done" hidden>
   <h1 id="total"></h1>
   <p id="verdict"></p>
+  <section id="film" hidden>
+    <button id="save">Save video</button>
+    <p class="small" id="filmText" role="status"></p>
+  </section>
   <section id="replay" hidden>
     <h2>Best and worst rep</h2>
     <div class="pair">

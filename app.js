@@ -1,6 +1,7 @@
 import { FilesetResolver, PoseLandmarker } from "./vendor/vision_bundle.mjs";
 import { Coach, EXERCISES, grade } from "./coach.js";
 import { FAULTS, faultsOf } from "./faults.js";
+import { canRecord, fileName, record, save } from "./record.js";
 import { choose, describe, play } from "./replay.js";
 import { chime, draw, explain, keepAwake, openCamera, openSound, speak } from "./phone.js";
 
@@ -42,6 +43,7 @@ async function say(words) {
 }
 
 let set = null; // the set that is running
+let film = null; // the video of the last set: { blob, name, saved }
 let stopReplay = () => {};
 let pose = null; // the tracker stays loaded between sets
 
@@ -59,7 +61,7 @@ const target = () => Number(kept.get(`target-${$("exercise").value}`, EXERCISES[
 
 function fill() {
   for (const [key, { name }] of Object.entries(EXERCISES)) $("exercise").add(new Option(name, key));
-  for (const id of ["exercise", "camera", "music", "loudness", "aloud"]) {
+  for (const id of ["exercise", "camera", "music", "loudness", "aloud", "fps"]) {
     const known = [...$(id).options].map((option) => option.value), last = kept.get(id, known[0]);
     $(id).value = known.includes(last) ? last : known[0];
     $(id).addEventListener("change", () => { kept.set(id, $(id).value); refresh(); });
@@ -68,6 +70,9 @@ function fill() {
     $(id).checked = kept.get(id, "on") === "on";
     $(id).addEventListener("change", () => { kept.set(id, $(id).checked ? "on" : "off"); refresh(); });
   }
+  $("recording").hidden = !canRecord();
+  $("record").checked = kept.get("record", "off") === "on";
+  $("record").addEventListener("change", () => { kept.set("record", $("record").checked ? "on" : "off"); refresh(); });
   $("focus").addEventListener("change", () => { kept.set(`focus-${$("exercise").value}`, focus() ?? ""); refresh(); });
   refresh();
 }
@@ -77,6 +82,7 @@ function refresh() {
   $("focus").replaceChildren(new Option("Everything", ""), ...looking().map((kind) => new Option(`Only: ${FAULTS[kind].name.toLowerCase()}`, kind)));
   $("focus").value = looking().includes(last) ? last : "";
   $("focusNote").textContent = focus() ? `During the set you only hear about: ${FAULTS[focus()].name.toLowerCase()}. The summary shows everything.` : "";
+  $("recordMore").hidden = !$("record").checked;
   $("target").textContent = `${target().toFixed(1)} s`;
   $("tip").textContent = `${TIPS[$("exercise").value]} Phone still, around hip height.`;
   $("tracked").replaceChildren(...[["Reps", "counted aloud."], ...looking().map((kind) => [FAULTS[kind].name, FAULTS[kind].tracked(rules(), target())])].map(([name, what]) => {
@@ -123,7 +129,9 @@ function display(big, cue, kind = "") {
 async function start() {
   if (set) return;
   const video = $("video"), exercise = $("exercise").value;
-  const mine = set = { sleep: keepAwake() };
+  const filming = canRecord() && $("record").checked, fps = filming ? Number($("fps").value) : 30;
+  const mine = set = { sleep: keepAwake(), looks: 0 };
+  film = null;
   stopReplay();
   $("problem").textContent = "";
   openSound($("music").value, Number($("loudness").value));
@@ -132,7 +140,7 @@ async function start() {
   display("Getting ready", "", "words");
   show("run");
   try {
-    mine.stream = await openCamera($("camera").value);
+    mine.stream = await openCamera($("camera").value, fps);
     if (set !== mine) return release(mine); // stopped in the meantime
     video.srcObject = mine.stream;
     $("stage").classList.toggle("mirror", $("camera").value === "user");
@@ -142,6 +150,7 @@ async function start() {
     pose.detectForVideo(video, performance.now()); // the first one is slow: get it over with
     mine.stream.getVideoTracks()[0].addEventListener("ended", () => set === mine && finish(null));
     mine.coach = new Coach(exercise, target(), { say, chime: (kind) => chime(...TONES[kind]), show: display }, { aloud: $("aloud").value === "on", report: looking(), focus: focus() });
+    if (filming) mine.film = () => record(mine.stream, fps);
     next(mine);
   } catch (error) {
     if (set === mine) fail(error);
@@ -165,7 +174,10 @@ function look(mine, t) {
       const found = pose.detectForVideo(video, performance.now()).landmarks[0];
       const points = found?.map((p) => ({ x: p.x * video.videoWidth, y: p.y * video.videoHeight, visibility: p.visibility })) ?? null;
       draw($("lines"), video, points);
-      if (mine.coach.see(t / 1000, points, video.videoWidth, video.videoHeight)) return finish(null);
+      const over = mine.coach.see(t / 1000, points, video.videoWidth, video.videoHeight);
+      if (mine.film && mine.coach.stage !== "countdown") startFilm(mine);
+      if (mine.stopFilm) mine.looks++;
+      if (over) return finish(null);
     }
   } catch (error) {
     return fail(error);
@@ -173,8 +185,23 @@ function look(mine, t) {
   next(mine);
 }
 
+/** Filming starts after the countdown. If it fails, the set goes on without it. */
+function startFilm(mine) {
+  try {
+    mine.stopFilm = mine.film();
+    mine.filmed = performance.now();
+  } catch (error) {
+    mine.filmError = error;
+  }
+  mine.film = null;
+}
+
 function release(mine) {
-  mine.stream?.getTracks().forEach((track) => track.stop());
+  const { width, height, frameRate } = mine.stream?.getVideoTracks()[0]?.getSettings() ?? {};
+  mine.size = `${width} \u00d7 ${height}, ${Math.round(frameRate)} pictures a second`;
+  const end = () => mine.stream?.getTracks().forEach((track) => track.stop());
+  if (mine.stopFilm) mine.video = mine.stopFilm().finally(end); // the camera has to run until the video is complete
+  else end();
   mine.sleep();
 }
 
@@ -195,7 +222,7 @@ function fail(error) {
 
 function finish(pressed) {
   if (!set) return;
-  const { coach } = close();
+  const mine = close(), { coach } = mine;
   if (!coach || (!coach.reps.length && pressed !== null)) return show("setup"); // stopped before it began
   const { reps, total, said, shown } = coach.finish(pressed);
   $("total").textContent = total;
@@ -211,8 +238,54 @@ function finish(pressed) {
     return row;
   }));
   replay(coach, reps);
+  offer(mine);
   show("done");
   say(`${total}. ${said}`);
+}
+
+/** Offers the video of this set, if there is one. */
+async function offer(mine) {
+  $("film").hidden = !mine.video && !mine.filmError;
+  $("save").hidden = true;
+  ready();
+  if (mine.filmError) $("filmText").textContent = `There is no video of this set: ${mine.filmError.message}`;
+  if (!mine.video) return;
+  $("filmText").textContent = "Finishing the video...";
+  const seconds = (performance.now() - mine.filmed) / 1000, blob = await mine.video.catch(() => null);
+  if (set || film) return; // the next set has begun
+  if (!blob) return void ($("filmText").textContent = "The video of this set did not work out.");
+  film = { blob, name: fileName(mine.coach.counter.exercise, new Date(), blob.type), saved: false };
+  $("save").textContent = `Save video (${Math.max(1, Math.round(blob.size / 1e6))} MB)`;
+  $("save").hidden = false;
+  $("filmText").textContent = `It is gone once you start the next set. ${mine.size}; coached at ${Math.round(mine.looks / seconds)} a second.`;
+}
+
+async function saveFilm() {
+  if (!film) return;
+  const mine = film;
+  try {
+    if (await save(mine.blob, mine.name)) mine.saved = true;
+    ready();
+  } catch (error) {
+    $("filmText").textContent = `Saving did not work: ${error.message}`;
+  }
+}
+
+/** The buttons that leave this screen. With an unsaved video they ask for a second tap. */
+function ready() {
+  $("again").textContent = "Next set";
+  $("other").textContent = "Another exercise";
+}
+
+function leave(button, then) {
+  const words = "Tap again to drop the video";
+  if (film && !film.saved && button.textContent !== words) {
+    ready();
+    button.textContent = words;
+    return;
+  }
+  film = null;
+  then();
 }
 
 /** Shows the best and the worst rep next to each other, judged by what this set was about. */
@@ -234,7 +307,8 @@ fill();
 $("less").addEventListener("click", () => adjust(-0.1));
 $("more").addEventListener("click", () => adjust(0.1));
 $("start").addEventListener("click", start);
-$("again").addEventListener("click", start);
+$("again").addEventListener("click", () => leave($("again"), start));
+$("save").addEventListener("click", saveFilm);
 $("stop").addEventListener("click", () => finish(performance.now() / 1000));
-$("other").addEventListener("click", () => { stopReplay(); show("setup"); });
+$("other").addEventListener("click", () => leave($("other"), () => { stopReplay(); show("setup"); }));
 navigator.serviceWorker?.register("./offline.js").catch(() => { /* works, but only with a connection */ });
