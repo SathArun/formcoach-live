@@ -1,0 +1,143 @@
+// Counts reps and times the lowering, one picture at a time. No camera or screen in here, so it can be tested on its own.
+//
+// Everything is measured from how far the body is from the position a rep starts in: the bend of the elbow, or for the deadlift
+// the lean of the torso. A rep goes away from that position ("out") and comes back.
+
+const EAR = 7, SHOULDER = 11, ELBOW = 13, WRIST = 15, HIP = 23, KNEE = 25, ANKLE = 27; // left; the right one is the next number
+
+// `ready`: the body is where a rep can start. `over`: where it can end, less strict because the last rep often runs into putting the
+// weight down.
+export const EXERCISES = {
+  curl: { name: "Bicep curl", target: 1.5, lowers: "back", least: 40, ready: (b) => b.lean < 35 && b.bend < 60, over: (b) => b.bend < 70 },
+  row: { name: "One-arm row", target: 1.5, lowers: "back", least: 40, ready: (b) => b.lean > 35 && b.bend < 70, over: (b) => b.bend < 80 },
+  rdl: { name: "Romanian deadlift", target: 1.5, lowers: "out", least: 25, ready: (b) => b.lean < 30 && b.bend < 60, over: (b) => b.lean < 35 },
+  triceps: { name: "Triceps extension", target: 1.5, lowers: "out", least: 40, ready: (b) => b.lean < 45 && b.bend < 70 && b.handsUp, over: (b) => b.bend < 80 && b.handsUp },
+  pushup: { name: "Push-up", target: 1.0, lowers: "out", least: 40, ready: (b) => b.lean > 50 && b.bend < 60, over: (b) => b.lean > 45 && b.bend < 70 },
+};
+
+const SMOOTH = 0.06; // seconds
+const STILL = 0.3; // seconds without going further that count as having arrived
+const CREEP = 0.05; // part of the movement that is not worth waiting for
+const MOMENT = 0.4; // seconds
+const EDGE = 0.05; // the first and last bit of a movement is not timed, because it creeps
+
+const middle = (list) => [...list].sort((a, b) => a - b)[list.length >> 1];
+
+function angle(a, b, c) {
+  const one = Math.atan2(a.y - b.y, a.x - b.x), two = Math.atan2(c.y - b.y, c.x - b.x);
+  const turn = Math.abs(((one - two) * 180) / Math.PI) % 360;
+  return turn > 180 ? 360 - turn : turn;
+}
+
+/** The body as this app sees it. `points` are the 33 points of MediaPipe in pixels, `side` is 0 (left) or 1 (right). */
+export function posture(points, side) {
+  const at = (n) => points[n + side], shoulder = at(SHOULDER), hip = at(HIP);
+  return {
+    bend: 180 - angle(shoulder, at(ELBOW), at(WRIST)),
+    lean: (Math.atan2(Math.abs(shoulder.x - hip.x), hip.y - shoulder.y) * 180) / Math.PI,
+    handsUp: at(WRIST).y < shoulder.y,
+  };
+}
+
+export class Counter {
+  constructor(exercise) {
+    this.exercise = exercise;
+    this.rules = EXERCISES[exercise];
+    this.reps = [];
+    this.lookingAt = 0; // above 0: the right side is seen better
+    this.raw = [];
+    this.path = []; // [time, value] since the last rep ended
+    this.value = null;
+    this.going = "home";
+    this.last = { ready: -1, over: -1 }; // when the body was last in these positions
+  }
+
+  get side() {
+    return this.lookingAt > 0 ? 1 : 0;
+  }
+
+  /** One picture. Returns the rep that was just completed, or null. `t` in seconds, `points` null if nobody was seen. */
+  see(t, points) {
+    if (!points) return null;
+    const seen = (side) => [SHOULDER, ELBOW, WRIST, HIP].reduce((sum, n) => sum + points[n + side].visibility, 0) / 4;
+    if (this.going === "home") this.lookingAt = 0.95 * this.lookingAt + 0.05 * (seen(1) - seen(0)); // never switch halfway a rep
+    const body = posture(points, this.side), now = this.exercise === "rdl" ? body.lean : body.bend;
+    this.body = body;
+    if (Number.isNaN(now)) return null;
+    this.raw = [...this.raw.slice(-2), now];
+    const clean = middle(this.raw); // one wrong picture does not count
+    const passed = t - (this.t ?? t);
+    this.t = t;
+    this.value = this.value === null || passed > 1 ? clean : this.value + (clean - this.value) * (1 - Math.exp(-passed / SMOOTH));
+    return this.follow(t, this.value, body);
+  }
+
+  /** How far a movement must go before it counts as one. Known better after a few reps. */
+  get enough() {
+    const usual = this.reps.length > 1 ? middle(this.reps.map((r) => r.size)) : 0;
+    return Math.max(this.rules.least, 0.55 * usual);
+  }
+
+  /** Whether the body was in this position a moment ago. Asking only for this picture would let one bad one cost a rep. */
+  lately(position, t) {
+    return t - this.last[position] < MOMENT;
+  }
+
+  follow(t, v, body) {
+    for (const position of ["ready", "over"]) if (this.rules[position](body)) this.last[position] = t;
+    this.path.push([t, v]);
+    const turn = 0.5 * this.enough;
+    if (this.going === "home") {
+      if (!this.home || v <= this.home.v) {
+        this.home = { t, v, ready: this.lately("ready", t), over: this.lately("over", t) };
+        this.path = this.path.filter(([at]) => at > t - 3);
+      } else if (v - this.home.v > turn) {
+        this.going = "out";
+        this.far = { t, v };
+      }
+      return null;
+    }
+    if (this.going === "out") {
+      if (v >= this.far.v) this.far = { t, v };
+      else if (this.far.v - v > turn) {
+        this.going = "back";
+        this.deepest = { t, v };
+        this.end = { t, v, ready: this.lately("ready", t), over: this.lately("over", t) };
+      }
+      return null;
+    }
+    if (v <= this.end.v) this.end = { t, v, ready: this.lately("ready", t), over: this.lately("over", t) };
+    const size = this.far.v - this.home.v, back = this.far.v - this.end.v;
+    if (v < this.deepest.v - CREEP * size) this.deepest = { t, v }; // still really moving, not resting with a slightly bent arm
+    const arrived = back > 0.8 * size && t - this.deepest.t > STILL;
+    if (!arrived && v - this.end.v <= turn) return null;
+    return this.finish(t, size, back);
+  }
+
+  finish(t, size, back) {
+    const { home, far, end } = this, [began, turned] = this.span(home, far), [left, ended] = this.span(far, end);
+    const lowering = this.rules.lowers === "out" ? turned - began : ended - left;
+    const rep = { began, ended, said: t, size, lowering, rest: ended - began - lowering };
+    // Putting the weight down looks like a rep with a long break in it. The lowering itself may take as long as it likes.
+    const usual = this.reps.length > 2 ? middle(this.reps.map((r) => r.rest)) : 3;
+    const real = home.ready && end.over && size >= this.enough && back > 0.6 * size && rep.rest < 2.5 * usual;
+    this.going = "home";
+    this.home = end;
+    this.path = this.path.filter(([at]) => at >= end.t);
+    if (!real) return null;
+    this.reps.push(rep);
+    return rep;
+  }
+
+  /** When the movement from one turning point to the next began and ended, without the creeping at both ends. */
+  span(from, to) {
+    const step = EDGE * (to.v - from.v), up = Math.sign(step) || 1;
+    let first = from.t, last = to.t, arrived = false;
+    for (const [t, v] of this.path) {
+      if (t < from.t || t > to.t || arrived) continue;
+      if ((v - from.v - step) * up <= 0) first = t;
+      if ((to.v - step - v) * up <= 0) { last = t; arrived = true; }
+    }
+    return [first, last];
+  }
+}

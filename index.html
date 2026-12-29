@@ -5,9 +5,9 @@
 <!-- Nothing may leave the phone: the page can only talk to its own address. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; form-action 'none'; base-uri 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="apple-mobile-web-app-title" content="Tempo test">
+<meta name="apple-mobile-web-app-title" content="Tempo coach">
 <meta name="theme-color" content="#121419">
-<title>formcoach live: phone test</title>
+<title>formcoach live</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-180.png">
@@ -15,27 +15,33 @@
 </head>
 <body>
 <main id="setup">
-  <h1>Phone test</h1>
-  <p>Checks whether this phone can follow your body fast enough for live coaching. Nothing is recorded, and the picture stays on the phone.</p>
-  <label>Camera <select id="camera"><option value="user">Front, so you see the screen</option><option value="environment">Back</option></select></label>
-  <label>Tracking <select id="model"><option value="full">Full</option><option value="lite">Lite, faster</option></select></label>
-  <label>Runs on <select id="delegate"><option value="GPU">Graphics chip</option><option value="CPU">Processor</option></select></label>
-  <label>Your music <select id="music"><option value="ambient">Keep playing alongside</option><option value="transient">Turn down while speaking</option></select></label>
+  <h1>Tempo coach</h1>
+  <p>Counts your reps and tells you when to lower slower. Nothing is recorded, and the picture stays on the phone.</p>
+  <label>Exercise <select id="exercise"></select></label>
+  <label for="less">Lower in at least</label>
+  <div class="row target"><button id="less" aria-label="Shorter">&minus;</button><output id="target"></output><button id="more" aria-label="Longer">+</button></div>
   <button id="start" class="main">Start</button>
   <p id="problem" role="alert"></p>
+  <p id="tip"></p>
+  <details><summary>Camera and sound</summary>
+    <label>Camera <select id="camera"><option value="user">Front, so you see the screen</option><option value="environment">Back</option></select></label>
+    <label>Your music <select id="music"><option value="ambient">Keep playing alongside</option><option value="transient">Turn down while I speak</option></select></label>
+    <button id="try">Try the sound</button>
+  </details>
+  <p class="small">Not medical advice. If something hurts, stop.</p>
 </main>
 <main id="run" hidden>
+  <div class="row head"><strong id="name"></strong><button id="stop">Stop</button></div>
+  <div id="big">-</div>
+  <div id="cue"></div>
   <div id="stage"><video id="video" playsinline muted></video><canvas id="lines"></canvas></div>
-  <div id="big"><span id="fps">-</span><small>pictures a second</small></div>
-  <p id="line"></p>
-  <div class="row"><button id="voice">Voice</button><button id="beep">Beep</button><button id="stop">Stop</button></div>
 </main>
 <main id="done" hidden>
-  <h1>Result</h1>
+  <h1 id="total"></h1>
   <p id="verdict"></p>
-  <pre id="report"></pre>
-  <button id="copy" class="main">Copy the result</button>
-  <button id="again">Test again</button>
+  <ol id="reps"></ol>
+  <button id="again" class="main">Next set</button>
+  <button id="other">Another exercise</button>
 </main>
 <script type="module" src="app.js"></script>
 </body>

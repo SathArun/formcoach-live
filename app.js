@@ -1,232 +1,165 @@
 import { FilesetResolver, PoseLandmarker } from "./vendor/vision_bundle.mjs";
+import { Coach, EXERCISES, grade } from "./coach.js";
+import { chime, draw, explain, keepAwake, openCamera, openSound, speak } from "./phone.js";
 
 const $ = (id) => document.getElementById(id);
-const ENOUGH = 15; // pictures a second that the counting was tested with
-const LONG = 10; // minutes until a phone is properly warm
-// Shoulders, elbows, wrists, hips, knees, ankles.
-const BONES = [[11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [24, 26], [26, 28]];
-const BODY = [...new Set(BONES.flat())];
+const TONES = { tick: [660], good: [880, 1175] };
+const TIPS = {
+  curl: "Side view, working arm nearest the phone.", row: "Side view, working arm nearest the phone.",
+  rdl: "Side view, whole body in the picture.", triceps: "Side view, elbow and hands in the picture at the top.",
+  pushup: "Side view, phone low, whole body in the picture.",
+};
 
-let now = null; // the test that is running
-let sound = null;
+let set = null; // the set that is running
+let pose = null; // the tracker stays loaded between sets
 
-const average = (list) => (list.length ? list.reduce((a, b) => a + b, 0) / list.length : 0);
-const show = (id) => ["setup", "run", "done"].forEach((name) => ($(name).hidden = name !== id));
-const homeScreen = () => navigator.standalone === true || matchMedia("(display-mode: standalone)").matches;
+const show = (id) => {
+  ["setup", "run", "done"].forEach((name) => ($(name).hidden = name !== id));
+  scrollTo(0, 0);
+};
 
-function explain(error) {
-  if (error?.name === "NotAllowedError") return "The camera is not allowed. Allow it for this page in the iPhone settings, then try again.";
-  if (error?.name === "NotFoundError" || error?.name === "OverconstrainedError") return "I could not find that camera. Try the other one.";
-  return `It did not work: ${error?.message ?? error}`;
-}
+// Choices are kept on this phone only.
+const kept = {
+  get(key, otherwise) { try { return localStorage.getItem(key) ?? otherwise; } catch { return otherwise; } },
+  set(key, value) { try { localStorage.setItem(key, value); } catch { /* private browsing */ } },
+};
+const target = () => Number(kept.get(`target-${$("exercise").value}`, EXERCISES[$("exercise").value].target));
 
-// Sound. iPhones only allow it after a tap, so this is called from one.
-
-function openSound() {
-  try {
-    if (navigator.audioSession) navigator.audioSession.type = $("music").value;
-  } catch { /* an older phone: it decides for itself */ }
-  sound ??= new (window.AudioContext || window.webkitAudioContext)();
-  sound.resume();
-}
-
-function beep() {
-  const tone = sound.createOscillator(), volume = sound.createGain(), t = sound.currentTime;
-  tone.frequency.value = 880;
-  volume.gain.setValueAtTime(0.0001, t);
-  volume.gain.exponentialRampToValueAtTime(0.5, t + 0.02);
-  volume.gain.exponentialRampToValueAtTime(0.0001, t + 0.3);
-  tone.connect(volume).connect(sound.destination);
-  tone.start(t);
-  tone.stop(t + 0.32);
-}
-
-function speak(words) {
-  if (!window.speechSynthesis) return;
-  speechSynthesis.cancel();
-  const said = new SpeechSynthesisUtterance(words), asked = performance.now(), test = now;
-  said.lang = "en-US";
-  said.onstart = () => test?.delays.push(performance.now() - asked);
-  speechSynthesis.speak(said);
-}
-
-// The screen has to stay on without being touched.
-
-async function keepAwake(test) {
-  try {
-    const lock = await navigator.wakeLock.request("screen");
-    if (now !== test) return lock.release();
-    test.lock = lock;
-    test.awake = "yes";
-    lock.addEventListener("release", () => { if (now === test) test.awake = "was lost"; });
-  } catch (error) {
-    test.awake = `no (${error.name ?? "not supported"})`;
+function fill() {
+  for (const [key, { name }] of Object.entries(EXERCISES)) $("exercise").add(new Option(name, key));
+  for (const id of ["exercise", "camera", "music"]) {
+    const known = [...$(id).options].map((option) => option.value), last = kept.get(id, known[0]);
+    $(id).value = known.includes(last) ? last : known[0];
+    $(id).addEventListener("change", () => { kept.set(id, $(id).value); refresh(); });
   }
+  refresh();
 }
 
-document.addEventListener("visibilitychange", () => {
-  if (!now) return;
-  if (document.hidden) now.left += 1;
-  else keepAwake(now);
-});
+function refresh() {
+  $("target").textContent = `${target().toFixed(1)} s`;
+  $("tip").textContent = `${TIPS[$("exercise").value]} Phone still, around hip height.`;
+}
 
-// The test
+function adjust(by) {
+  const next = Math.min(5, Math.max(0.5, Math.round((target() + by) * 10) / 10));
+  kept.set(`target-${$("exercise").value}`, next);
+  refresh();
+}
+
+async function load() {
+  if (pose) return;
+  const files = await FilesetResolver.forVisionTasks("./vendor");
+  pose = await PoseLandmarker.createFromOptions(files, {
+    baseOptions: { modelAssetPath: "./vendor/pose_full.task", delegate: "GPU" },
+    runningMode: "VIDEO", numPoses: 1, minPoseDetectionConfidence: 0.5, minTrackingConfidence: 0.6,
+  });
+}
+
+function display(big, cue, kind = "") {
+  $("big").textContent = big;
+  $("big").className = kind;
+  $("cue").textContent = cue;
+  $("cue").className = kind;
+}
 
 async function start() {
-  const test = {
-    began: 0, second: 0, minute: 0, minutes: [], recent: [], costs: [], delays: [], seen: 0, pictures: 0, left: 0, awake: "no",
-    model: $("model").value, delegate: $("delegate").value, camera: $("camera").value, music: $("music").value,
-  };
+  if (set) return;
+  const video = $("video"), exercise = $("exercise").value;
+  const mine = set = { sleep: keepAwake() };
   $("problem").textContent = "";
-  $("start").disabled = true;
-  $("start").textContent = "Getting ready...";
-  openSound();
+  openSound($("music").value);
+  speak("Get into place"); // has to come straight from the tap, or the iPhone stays silent
+  $("name").textContent = EXERCISES[exercise].name;
+  display("Getting ready", "", "words");
+  show("run");
   try {
-    test.stream = await navigator.mediaDevices.getUserMedia({
-      audio: false, video: { facingMode: test.camera, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } },
-    });
-    const files = await FilesetResolver.forVisionTasks("./vendor");
-    test.pose = await PoseLandmarker.createFromOptions(files, {
-      baseOptions: { modelAssetPath: `./vendor/pose_${test.model}.task`, delegate: test.delegate },
-      runningMode: "VIDEO", numPoses: 1, minPoseDetectionConfidence: 0.5, minTrackingConfidence: 0.6,
-    });
-    const video = $("video");
-    video.srcObject = test.stream;
-    show("run"); // a hidden video may not play
+    mine.stream = await openCamera($("camera").value);
+    if (set !== mine) return release(mine); // stopped in the meantime
+    video.srcObject = mine.stream;
+    $("stage").classList.toggle("mirror", $("camera").value === "user");
     await video.play();
-    $("stage").classList.toggle("mirror", test.camera === "user");
-    now = test;
-    test.stream.getVideoTracks()[0].addEventListener("ended", () => now === test && finish("The camera stopped by itself."));
-    await keepAwake(test);
-    test.pose.detectForVideo(video, performance.now()); // the first one is always slow, so it does not count
-    test.began = test.second = test.minute = test.last = performance.now();
-    speak("Ready");
-    next(test);
+    await load();
+    if (set !== mine) return release(mine);
+    pose.detectForVideo(video, performance.now()); // the first one is slow: get it over with
+    mine.stream.getVideoTracks()[0].addEventListener("ended", () => set === mine && finish(null));
+    mine.coach = new Coach(exercise, target(), { say: speak, chime: (kind) => chime(...TONES[kind]), show: display });
+    next(mine);
   } catch (error) {
-    close(test);
-    now = null;
-    show("setup");
-    $("problem").textContent = explain(error);
+    if (set === mine) fail(error);
+    else release(mine);
   }
-  $("start").disabled = false;
-  $("start").textContent = "Start";
 }
 
-function next(test) {
-  if (now !== test) return;
+function next(mine) {
+  if (set !== mine) return;
   const video = $("video");
-  if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(() => look(test));
-  else requestAnimationFrame(() => look(test));
+  if (video.requestVideoFrameCallback) video.requestVideoFrameCallback((t) => look(mine, t));
+  else requestAnimationFrame((t) => look(mine, t));
 }
 
-function look(test) {
-  if (now !== test) return;
+function look(mine, t) {
+  if (set !== mine) return;
   const video = $("video");
   try {
-    if (video.videoWidth && (video.requestVideoFrameCallback || video.currentTime !== test.shown)) {
-      test.shown = video.currentTime;
-      const before = performance.now();
-      const found = test.pose.detectForVideo(video, before).landmarks[0];
-      const after = performance.now();
-      test.costs.push(after - before);
-      if (test.costs.length > 300) test.costs.shift();
-      test.pictures += 1;
-      test.recent.push(after);
-      if (found) test.seen += 1;
-      draw(video, found);
-      if (after - test.second >= 1000) report(test, after, found);
+    if (video.videoWidth && t > (mine.t ?? 0)) {
+      mine.t = t;
+      const found = pose.detectForVideo(video, performance.now()).landmarks[0];
+      const points = found?.map((p) => ({ x: p.x * video.videoWidth, y: p.y * video.videoHeight, visibility: p.visibility })) ?? null;
+      draw($("lines"), video, points);
+      if (mine.coach.see(t / 1000, points, video.videoWidth, video.videoHeight)) return finish(null);
     }
   } catch (error) {
-    finish(explain(error));
-    return;
+    return fail(error);
   }
-  next(test);
+  next(mine);
 }
 
-function draw(video, found) {
-  const canvas = $("lines"), pen = canvas.getContext("2d");
-  if (canvas.width !== video.videoWidth || canvas.height !== video.videoHeight) {
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
-  }
-  pen.clearRect(0, 0, canvas.width, canvas.height);
-  if (!found) return;
-  pen.lineWidth = canvas.width / 130;
-  pen.lineCap = "round";
-  for (const [a, b] of BONES) {
-    pen.strokeStyle = Math.min(found[a].visibility, found[b].visibility) > 0.5 ? "#46dc6e" : "#ffa028";
-    pen.beginPath();
-    pen.moveTo(found[a].x * canvas.width, found[a].y * canvas.height);
-    pen.lineTo(found[b].x * canvas.width, found[b].y * canvas.height);
-    pen.stroke();
-  }
+function release(mine) {
+  mine.stream?.getTracks().forEach((track) => track.stop());
+  mine.sleep();
 }
 
-const clock = (ms) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")}`;
-
-/** Once a second: how fast it goes, over the last 5 seconds. */
-function report(test, t, found) {
-  test.second = t;
-  test.recent = test.recent.filter((at) => t - at < 5000);
-  const speed = test.recent.length / Math.min(5, (t - test.began) / 1000);
-  $("fps").textContent = speed.toFixed(0);
-  $("fps").className = speed >= 20 ? "good" : speed >= ENOUGH ? "off" : "bad";
-  const inside = found && BODY.every((k) => found[k].x > 0 && found[k].x < 1 && found[k].y > 0 && found[k].y < 1);
-  $("line").textContent = `${clock(t - test.began)} of ${LONG}:00. Screen stays on: ${test.awake}. ` +
-    (!found ? "I can't see anyone." : inside ? "I see your whole body." : "Part of you is outside the picture.");
-  if (t - test.minute >= 60000) {
-    test.minutes.push((test.pictures - (test.counted ?? 0)) / ((t - test.minute) / 1000));
-    test.counted = test.pictures;
-    test.minute = t;
-    if (test.minutes.length >= LONG) finish("");
-  }
-}
-
-function close(test) {
-  test.stream?.getTracks().forEach((track) => track.stop());
-  test.pose?.close();
-  test.lock?.release();
+function close() {
+  const mine = set;
+  set = null;
+  release(mine);
   $("video").srcObject = null;
+  return mine;
 }
 
-function finish(problem) {
-  const test = now;
-  if (!test) return;
-  now = null;
-  const video = $("video"), size = `${video.videoWidth} x ${video.videoHeight}`;
-  const lasted = performance.now() - test.began, overall = test.pictures / (lasted / 1000);
-  close(test);
-  const slowest = Math.min(overall, ...test.minutes);
-  $("verdict").textContent = problem || (slowest < ENOUGH ? "Too slow with these settings. Try Lite tracking." :
-    test.minutes.length < LONG ? `Fast enough so far. Let it run for ${LONG} minutes to see if it stays that way when the phone is warm.` :
-      "Fast enough, also when warm.");
-  $("report").textContent = [
-    `Pictures a second: ${overall.toFixed(1)}`,
-    `Each minute: ${test.minutes.map((n) => n.toFixed(0)).join(", ") || "less than a minute"}`,
-    `Time for one picture: ${average(test.costs).toFixed(0)} ms`,
-    `Someone seen in: ${Math.round((100 * test.seen) / Math.max(1, test.pictures))}% of pictures`,
-    `Ran for: ${clock(lasted)}`,
-    `Voice starts after: ${test.delays.length ? `${average(test.delays).toFixed(0)} ms` : "never started"}`,
-    `Screen kept on: ${test.awake}`,
-    `Left the page: ${test.left} times`,
-    `Settings: ${test.model}, ${test.delegate}, camera ${test.camera} ${size}, music ${test.music}`,
-    `Opened from: ${homeScreen() ? "Home Screen" : "browser"}`,
-    `Phone: ${navigator.userAgent}`,
-  ].join("\n");
+function fail(error) {
+  close();
+  pose = null; // it may be what broke
+  show("setup");
+  $("problem").textContent = explain(error);
+}
+
+function finish(pressed) {
+  if (!set) return;
+  const { coach } = close();
+  if (!coach || (!coach.reps.length && pressed !== null)) return show("setup"); // stopped before it began
+  const { reps, total, said } = coach.finish(pressed);
+  $("total").textContent = total;
+  $("verdict").textContent = said;
+  const longest = Math.max(coach.target, ...reps.map((rep) => rep.lowering));
+  $("reps").replaceChildren(...reps.map((rep, n) => {
+    const row = document.createElement("li"), bar = document.createElement("i"), time = document.createElement("b");
+    row.className = grade(rep.lowering, coach.target);
+    bar.style.width = `${(100 * rep.lowering) / longest}%`;
+    time.textContent = `${rep.lowering.toFixed(1)} s`;
+    row.append(String(n + 1), bar, time);
+    return row;
+  }));
   show("done");
+  speak(`${total}. ${said}`);
 }
 
+fill();
+$("less").addEventListener("click", () => adjust(-0.1));
+$("more").addEventListener("click", () => adjust(0.1));
 $("start").addEventListener("click", start);
-$("stop").addEventListener("click", () => finish(""));
-$("voice").addEventListener("click", () => { openSound(); speak("Six. Slower."); });
-$("beep").addEventListener("click", () => { openSound(); beep(); });
-$("again").addEventListener("click", () => show("setup"));
-$("copy").addEventListener("click", async () => {
-  try {
-    await navigator.clipboard.writeText($("report").textContent);
-    $("copy").textContent = "Copied";
-  } catch {
-    $("copy").textContent = "Press and hold the text to copy it";
-  }
-  setTimeout(() => ($("copy").textContent = "Copy the result"), 2500);
-});
+$("again").addEventListener("click", start);
+$("stop").addEventListener("click", () => finish(performance.now() / 1000));
+$("other").addEventListener("click", () => show("setup"));
+$("try").addEventListener("click", () => { openSound($("music").value); chime(...TONES.good); speak("Six. Slower."); });
+navigator.serviceWorker?.register("./offline.js").catch(() => { /* works, but only with a connection */ });
