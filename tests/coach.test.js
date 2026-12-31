@@ -235,7 +235,7 @@ test("reps of someone else during or after your set are not counted", () => {
   const set = film([[12, 0], ...times(3, REP(2)), ...times(3, REP(1)), [1, 0]], curl);
   const { coach, over } = run(during([...set, ...film([[9, 0]], curl, { start: set.at(-1)[0] })], 22, 99, other));
   assert.equal(coach.reps.length, 3);
-  assert.ok(over < 32, `${over}`); // nobody there: the set ends
+  assert.ok(over < 38, `${over}`); // the other one stands still, so it gets ready once more, and then the set ends
 });
 
 test("it goes on when it has you back", () => {
@@ -246,4 +246,29 @@ test("it goes on when it has you back", () => {
 test("one picture of someone else changes nothing", () => {
   const set = film([[12, 0], ...times(3, REP(2)), [1, 0]], curl).map(([t, points], n) => [t, n % 25 ? points : other(points)]);
   assert.deepEqual(spoken(run(set)), ["Ready", "1.", "2.", "3."]);
+});
+
+// The same body `far` torso lengths to the side and `large` times the size.
+const moved = (far, large = 1) => (points) => {
+  const torso = Math.hypot(points[11].x - points[23].x, points[11].y - points[23].y);
+  return points.map((p) => ({ ...p, x: 360 + large * (p.x - 360) + far * torso, y: 700 + large * (p.y - 700) }));
+};
+
+test("someone of your size elsewhere, or of another size in your place, is not you", () => {
+  const set = film([[12, 0], ...times(3, REP(2)), ...times(2, REP(1)), [1, 0]], curl); // the last two are done by the other one
+  for (const change of [moved(-1.2), moved(1.5), moved(0, 1.5), moved(0, 0.6)]) {
+    assert.equal(run(during(set, 21.9, 99, change)).coach.reps.length, 3);
+  }
+});
+
+test("when you come back in another place, or the phone was knocked, it gets ready again and counts on", () => {
+  const set = film([[12, 0], ...times(2, REP(2)), [6, 0], ...times(2, REP(2)), [1, 0]], curl);
+  for (const change of [moved(1.2), moved(0, 1.4)]) {
+    for (const away of [18.8, 20]) { // knocked, or out of view until then
+      const { coach, heard, shown } = run(during(during(set, 18.8, 99, change), 18.7, away, () => null));
+      assert.deepEqual(spoken({ heard }), ["Ready", "1.", "2.", "Ready", "3.", "4."]);
+      assert.ok(shown.some(([big, cue]) => big === "2" && cue === "Ready")); // the number stays
+      assert.equal(coach.finish().total, "4 reps");
+    }
+  }
 });

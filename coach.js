@@ -12,6 +12,7 @@ const SWAY = 0.15, BEND = 15; // how far the body (part of the torso) and what i
 const JUMP = 0.5, RESIZE = 1.35;
 const BACK = 1; // how near, in lengths of the torso, someone has to be to count as the same person again
 const LOST = 0.5; // seconds of someone else before the first rep that mean it was not ready for you
+const AWAY = 2; // the same after a rep: you came back in another place, or the phone was knocked. A short mix-up should not cost a rep
 const PATIENCE = 3; // seconds in view without holding still before saying how to begin
 const REMIND = 5; // seconds between two remarks about the view
 const OVER = 8; // seconds without movement, or without anyone in view, that end the set
@@ -79,9 +80,12 @@ export class Coach {
   see(t, points, width, height) {
     this.began ??= t;
     if (this.stage === "countdown") return this.countDown(t);
-    if (this.stage === "checking") return this.check(t, points, trouble(points, width, height, this.counter.rules));
+    if (this.stage === "checking") {
+      this.check(t, points, trouble(points, width, height, this.counter.rules));
+      return this.over(t);
+    }
     if (points && !this.same(t, points)) {
-      if (!this.reps.length && t - this.strange > LOST) return this.again();
+      if (t - this.strange > (this.reps.length ? AWAY : LOST)) return this.again();
       points = null;
     }
     const rep = this.counter.see(t, points);
@@ -96,6 +100,10 @@ export class Coach {
       this.rest = this.counter.value;
       this.moved = t;
     }
+    return this.over(t);
+  }
+
+  over(t) {
     return t - this.moved > OVER && this.reps.length > 0;
   }
 
@@ -108,9 +116,9 @@ export class Coach {
     return same;
   }
 
-  /** It was ready for someone else: get ready again. */
+  /** It was ready for someone else, or lost you: get ready again. The reps so far stay. */
   again() {
-    this.counter = new Counter(this.counter.exercise);
+    if (!this.reps.length) this.counter = new Counter(this.counter.exercise);
     Object.assign(this, { stage: "checking", clearSince: null, poses: [], film: [], rest: undefined });
     return false;
   }
@@ -144,7 +152,7 @@ export class Coach {
       this.strange = null; // since when it sees someone else
       this.moved = t;
       this.say("Ready");
-      this.show("0", "Ready");
+      this.show(String(this.reps.length), "Ready");
     } else if (t - this.clearSince >= PATIENCE) this.remark(t, rules.start);
     return false;
   }
