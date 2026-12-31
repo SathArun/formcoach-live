@@ -235,8 +235,13 @@ function close() {
 }
 
 function fail(error) {
-  close();
   pose = null; // it may be what broke
+  if (set?.coach?.reps.length) { // keep what there is of the set
+    finish(null);
+    $("verdict").textContent += ` The set ended early. ${explain(error)}`;
+    return;
+  }
+  close();
   show("setup");
   $("problem").textContent = explain(error);
 }
@@ -273,8 +278,9 @@ async function offer(mine, reps) {
   if (mine.filmError) $("filmText").textContent = `There is no video of this set: ${mine.filmError.message}`;
   if (!mine.video) return;
   $("filmText").textContent = "Finishing the video...";
+  $("again").disabled = $("other").disabled = true; // leaving now would lose the video without asking
   const seconds = (performance.now() - mine.filmed) / 1000, blob = await mine.video.catch(() => null);
-  if (set || film) return; // the next set has begun
+  $("again").disabled = $("other").disabled = false;
   if (!blob) return void ($("filmText").textContent = "The video of this set did not work out.");
   film = { blob, name: fileName(mine.coach.counter.exercise, new Date(), blob.type), saved: false, about: { coach: mine.coach, reps, filmed: mine.filmed / 1000 } };
   $("make").hidden = !canHighlight() || !filmedReps().length;
