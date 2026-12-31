@@ -2,7 +2,7 @@
 //
 // A new version is only used when all of its files have arrived. Files of two versions do not work together.
 
-const VERSION = "477f29107d9a"; // made from the files below by `npm run stamp`; a test fails if it is out of date
+const VERSION = "02f076ddc585"; // made from the files below by `npm run stamp`; a test fails if it is out of date
 const APP = `formcoach-live-app-${VERSION}`, VENDOR = "formcoach-live-1"; // raise the number when a file in vendor changes
 const TEXTS = ["./", "app.js", "coach.js", "counter.js", "faults.js", "replay.js", "record.js", "highlight.js", "phone.js", "style.css", "manifest.webmanifest"];
 const ICONS = ["icon-180.png", "icon-512.png"];

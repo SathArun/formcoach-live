@@ -219,3 +219,31 @@ test("the countdown takes as long as you choose, or is left out", () => {
   assert.equal(none.ticks, 0);
   assert.ok(none.at < 1.2);
 });
+
+// Someone else in the background: smaller, and in another place.
+const other = (points) => points.map((p) => ({ ...p, x: 100 + 0.5 * (p.x - 360), y: 500 + 0.5 * (p.y - 700) }));
+const during = (pictures, from, to, change) => pictures.map(([t, points]) => [t, t > from && t < to ? change(points) : points]);
+const spoken = ({ heard }) => heard.filter((w) => /^\d|^Ready/.test(w));
+
+test("when it was looking at someone else, it gets ready again for you", () => {
+  // Ready for the other one at 11 s, who starts a rep; then it sees you, still getting into place.
+  const set = film([[12, 0], [0.7, 125], [0.2, 125], [0.5, 60], [0.5, 0], [3, 0], ...times(2, REP(2)), [1, 0]], curl);
+  assert.deepEqual(spoken(run(during(set, 0, 13, other))), ["Ready", "Ready", "1.", "2."]);
+});
+
+test("reps of someone else during or after your set are not counted", () => {
+  const set = film([[12, 0], ...times(3, REP(2)), ...times(3, REP(1)), [1, 0]], curl);
+  const { coach, over } = run(during([...set, ...film([[9, 0]], curl, { start: set.at(-1)[0] })], 22, 99, other));
+  assert.equal(coach.reps.length, 3);
+  assert.ok(over < 32, `${over}`); // nobody there: the set ends
+});
+
+test("it goes on when it has you back", () => {
+  const set = film([[12, 0], ...times(2, REP(2)), [1.5, 0], ...times(2, REP(2)), [1, 0]], curl);
+  assert.deepEqual(spoken(run(during(set, 18.8, 19.8, other))), ["Ready", "1.", "2.", "3.", "4."]);
+});
+
+test("one picture of someone else changes nothing", () => {
+  const set = film([[12, 0], ...times(3, REP(2)), [1, 0]], curl).map(([t, points], n) => [t, n % 25 ? points : other(points)]);
+  assert.deepEqual(spoken(run(set)), ["Ready", "1.", "2.", "3."]);
+});

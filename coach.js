@@ -7,6 +7,11 @@ const COUNTDOWN = 10; // seconds to walk into place, unless chosen otherwise
 const STILL = 1; // seconds to hold still in the starting position before counting starts. Getting there looks like reps
 const CALM = 0.9; // part of the pictures of that time that has to agree, because the tracker is wrong now and then
 const SWAY = 0.15, BEND = 15; // how far the body (part of the torso) and what is measured (degrees) may move in that time
+// The tracker follows one person, and in a busy gym it may jump to another. From one picture to the next the hips of the one who lifts
+// move less than a tenth of the length of the torso; in a jump it is nearly always more than this, or the size changes.
+const JUMP = 0.5, RESIZE = 1.35;
+const BACK = 1; // how near, in lengths of the torso, someone has to be to count as the same person again
+const LOST = 0.5; // seconds of someone else before the first rep that mean it was not ready for you
 const PATIENCE = 3; // seconds in view without holding still before saying how to begin
 const REMIND = 5; // seconds between two remarks about the view
 const OVER = 8; // seconds without movement, or without anyone in view, that end the set
@@ -44,6 +49,12 @@ function still(poses, rules) {
     ["x", "y", "hand"].every((key) => spread((pose) => pose[key]) <= SWAY * torso);
 }
 
+/** Where someone is and how large, from both sides of the body. */
+function place(points) {
+  const mid = (n) => ({ x: (points[n].x + points[n + 1].x) / 2, y: (points[n].y + points[n + 1].y) / 2 }), shoulder = mid(11), hip = mid(23);
+  return { ...hip, size: Math.hypot(shoulder.x - hip.x, shoulder.y - hip.y) };
+}
+
 export class Coach {
   /** `say(words)`, `chime(kind)` and `show(big, cue, kind)` are called when there is something to tell. */
   constructor(exercise, target, { say, chime, show }, { aloud = true, report = faultsOf(EXERCISES[exercise]), focus = null, countdown = COUNTDOWN } = {}) {
@@ -69,6 +80,10 @@ export class Coach {
     this.began ??= t;
     if (this.stage === "countdown") return this.countDown(t);
     if (this.stage === "checking") return this.check(t, points, trouble(points, width, height, this.counter.rules));
+    if (points && !this.same(t, points)) {
+      if (!this.reps.length && t - this.strange > LOST) return this.again();
+      points = null;
+    }
     const rep = this.counter.see(t, points);
     if (points) this.film.push({ t, points });
     if (rep) {
@@ -82,6 +97,22 @@ export class Coach {
       this.moved = t;
     }
     return t - this.moved > OVER && this.reps.length > 0;
+  }
+
+  /** Whether this is still the person it got ready for. */
+  same(t, points) {
+    const now = place(points), { x, y, size } = this.person, near = this.strange === null ? JUMP : BACK;
+    const same = Math.hypot(now.x - x, now.y - y) <= near * size && Math.max(now.size / size, size / now.size) <= RESIZE;
+    if (same) Object.assign(this, { person: now, strange: null });
+    else this.strange ??= t;
+    return same;
+  }
+
+  /** It was ready for someone else: get ready again. */
+  again() {
+    this.counter = new Counter(this.counter.exercise);
+    Object.assign(this, { stage: "checking", clearSince: null, poses: [], film: [], rest: undefined });
+    return false;
   }
 
   countDown(t) {
@@ -109,6 +140,8 @@ export class Coach {
     this.poses = this.poses.filter((pose) => pose.t >= t - STILL);
     if (t - this.clearSince >= STILL && still(this.poses, rules)) {
       this.stage = "counting";
+      this.person = place(points);
+      this.strange = null; // since when it sees someone else
       this.moved = t;
       this.say("Ready");
       this.show("0", "Ready");

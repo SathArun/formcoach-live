@@ -81,6 +81,8 @@ Ticks, depth, swing, elbow, hold and hips can be turned off in the settings, whe
 
 - **Film from the side,** phone still, around hip height, with your whole upper body and hands in the picture (all of you for deadlifts,
   push-ups and squats). It says so when it cannot see you well.
+- **It follows one person.** If the tracker jumps to someone in the background, those movements do not count, but it cannot see your reps
+  until it has you back. A spot with nobody close behind you works best.
 - **It ends the set by itself** when you stand still, or are out of view, for 8 seconds.
 - **Private:** the picture stays on the phone, and there is no video unless you ask for one. The page blocks connections to any address but its own, including the
   usage statistics that MediaPipe would otherwise send to Google.
