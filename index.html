@@ -19,8 +19,12 @@
   <p>Counts your reps and corrects you out loud while you lift. The picture stays on the phone, and no video is made unless you ask for one.</p>
   <label>Exercise <select id="exercise"></select></label>
   <label>Work on <select id="focus"></select></label>
-  <label for="less">Lower in at least</label>
-  <div class="row target"><button id="less" aria-label="Shorter">&minus;</button><output id="target"></output><button id="more" aria-label="Longer">+</button></div>
+  <div class="pair">
+    <div><label for="less">Lower in at least</label>
+      <div class="row target"><button id="less" aria-label="Shorter">&minus;</button><output id="target"></output><button id="more" aria-label="Longer">+</button></div></div>
+    <div><label for="sooner">Time to get in place</label>
+      <div class="row target"><button id="sooner" aria-label="Less time">&minus;</button><output id="countdown"></output><button id="later" aria-label="More time">+</button></div></div>
+  </div>
   <div id="recording">
     <label class="check"><input type="checkbox" id="record"> Record this set</label>
     <div id="recordMore" hidden>

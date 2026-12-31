@@ -61,7 +61,7 @@ You get one correction per rep. If several things are wrong, they take turns. On
 
 | Sound | Meaning |
 |---|---|
-| Three beeps, then "Ready" | Start lifting |
+| Three beeps, then "Ready" | Hold still in the starting position. Start lifting at "Ready": nothing is counted before it |
 | Soft tick | Half a second of lowering has passed |
 | Rising chime | You have lowered long enough |
 | "Six." | Only the number: that rep was good |
@@ -72,6 +72,8 @@ You get one correction per rep. If several things are wrong, they take turns. On
 | "Keep your elbow still." | Your upper arm moved, not only your forearm |
 | "Hold the top." | You turned around at once. You only hear this when the rest was right |
 | "Hips up." | Your hips sagged in a push-up |
+
+**Time to get in place** on the start screen sets the countdown, from none to 60 seconds. It stays that way for every exercise.
 
 Ticks, depth, swing, elbow, hold and hips can be turned off in the settings, where you also find the loudness, the camera, and what happens to your music.
 

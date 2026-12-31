@@ -27,7 +27,9 @@ const quoted = (words) => `\u201c${words.replace("'", "\u2019")}\u201d`;
 function sounds() {
   const tempo = heard().includes("fast");
   return [
-    ["Three beeps", "Get ready. Start lifting when you hear \u201cReady\u201d.", () => [0, 1, 2].forEach((n) => setTimeout(() => chime(...TONES.tick), 600 * n))],
+    countdown()
+      ? ["Three beeps", "Get into the starting position and hold still. Start lifting when you hear \u201cReady\u201d.", () => [0, 1, 2].forEach((n) => setTimeout(() => chime(...TONES.tick), 600 * n))]
+      : ["\u201cReady\u201d", "You held still in the starting position. Start lifting.", () => say("Ready.")],
     tempo && $("aloud").value === "on" && ["Soft tick", "Half a second of lowering has passed.", () => chime(...TONES.beat)],
     ["Rising chime", tempo ? "You have lowered long enough." : "That rep was good.", () => chime(...TONES.enough)],
     ["\u201cSix.\u201d", "Only the number: that rep was good.", () => say("Six.")],
@@ -61,6 +63,11 @@ const kept = {
   get(key, otherwise) { try { return localStorage.getItem(key) ?? otherwise; } catch { return otherwise; } },
   set(key, value) { try { localStorage.setItem(key, value); } catch { /* private browsing */ } },
 };
+const COUNTDOWNS = [0, 3, 5, 10, 15, 20, 30, 45, 60]; // seconds to get in place; one choice for all exercises
+const countdown = () => {
+  const last = Number(kept.get("countdown", 10));
+  return COUNTDOWNS.includes(last) ? last : 10;
+};
 const target = () => Number(kept.get(`target-${$("exercise").value}`, EXERCISES[$("exercise").value].target));
 
 function fill() {
@@ -88,6 +95,9 @@ function refresh() {
   $("focusNote").textContent = focus() ? `During the set you only hear about: ${FAULTS[focus()].name.toLowerCase()}. The summary shows everything.` : "";
   $("recordMore").hidden = !$("record").checked;
   $("target").textContent = `${target().toFixed(1)} s`;
+  $("countdown").textContent = countdown() ? `${countdown()} s` : "None";
+  $("sooner").disabled = countdown() === COUNTDOWNS[0];
+  $("later").disabled = countdown() === COUNTDOWNS.at(-1);
   $("tip").textContent = `${TIPS[$("exercise").value]} Phone still, around hip height.`;
   $("tracked").replaceChildren(...[["Reps", "counted aloud."], ...looking().map((kind) => [FAULTS[kind].name, FAULTS[kind].tracked(rules(), target())])].map(([name, what]) => {
     const row = document.createElement("li"), title = document.createElement("b");
@@ -111,6 +121,11 @@ function refresh() {
 function adjust(by) {
   const next = Math.min(5, Math.max(0.5, Math.round((target() + by) * 10) / 10));
   kept.set(`target-${$("exercise").value}`, next);
+  refresh();
+}
+
+function wait(step) {
+  kept.set("countdown", COUNTDOWNS[COUNTDOWNS.indexOf(countdown()) + step] ?? countdown());
   refresh();
 }
 
@@ -155,7 +170,7 @@ async function start() {
     if (set !== mine) return release(mine);
     pose.detectForVideo(video, performance.now()); // the first one is slow: get it over with
     mine.stream.getVideoTracks()[0].addEventListener("ended", () => set === mine && finish(null));
-    mine.coach = new Coach(exercise, target(), { say, chime: (kind) => chime(...TONES[kind]), show: display }, { aloud: $("aloud").value === "on", report: looking(), focus: focus() });
+    mine.coach = new Coach(exercise, target(), { say, chime: (kind) => chime(...TONES[kind]), show: display }, { aloud: $("aloud").value === "on", report: looking(), focus: focus(), countdown: countdown() });
     if (filming) mine.film = () => record(mine.stream, fps);
     next(mine);
   } catch (error) {
@@ -383,6 +398,8 @@ function replay(coach, reps) {
 fill();
 $("less").addEventListener("click", () => adjust(-0.1));
 $("more").addEventListener("click", () => adjust(0.1));
+$("sooner").addEventListener("click", () => wait(-1));
+$("later").addEventListener("click", () => wait(1));
 $("start").addEventListener("click", start);
 $("again").addEventListener("click", () => leave($("again"), start));
 $("save").addEventListener("click", saveFilm);

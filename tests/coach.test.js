@@ -3,6 +3,7 @@ import test from "node:test";
 import { Coach, grade, trouble } from "../coach.js";
 import { film, person, plank, squatter, times } from "./person.js";
 
+const TURN = "Turn your body, not the phone, until I see you from the side. Left or right is fine";
 const curl = (v) => person({ bend: v });
 const REP = (down) => [[0.7, 125], [0.2, 125], [down, 0], [0.4, 0]];
 
@@ -34,7 +35,7 @@ test("walking into place during the countdown is not counted", () => {
 test("it says what it cannot see, and not all the time", () => {
   const nobody = Array.from({ length: 30 * 21 }, (_, n) => [n / 30, null]);
   const { heard, over } = run(nobody);
-  assert.equal(heard.filter((w) => w === "I can't see you").length, 3); // after 10, 15 and 20 seconds
+  assert.equal(heard.filter((w) => w === "I can't see you.").length, 3); // after 10, 15 and 20 seconds
   assert.equal(over, null);
 });
 
@@ -46,7 +47,7 @@ test("what is wrong with the view", () => {
   const front = person({});
   front[11].x -= 90;
   front[12].x += 90;
-  assert.equal(trouble(front, 720, 1280), "Turn sideways to the phone");
+  assert.equal(trouble(front, 720, 1280), TURN);
   const cut = person({});
   cut[15].y = 1300;
   assert.equal(trouble(cut, 720, 1280), "I can't see your hands");
@@ -160,4 +161,61 @@ test("a squat needs the legs in view, not the hands", () => {
   for (const n of [15, 16]) points[n].visibility = 0.1;
   assert.equal(trouble(points, 720, 1280, rules), "");
   assert.equal(trouble(points, 720, 1000, rules), "I can't see your feet");
+});
+
+test("getting into position is not counted, and Ready waits until you stand still", () => {
+  const fidget = [[0.6, 80], [0.6, 10], [0.5, 120], [0.7, 0]]; // adjusting the phone, picking up the weight
+  const { coach, heard } = run(film([[10, 0], ...times(3, fidget), [2, 0], ...times(3, REP(2)), [1, 0]], curl));
+  assert.deepEqual(heard.filter((w) => /^\d/.test(w)), ["1.", "2.", "3."]);
+  assert.equal(heard.filter((w) => w === "Ready").length, 1);
+  assert.ok(heard.indexOf("Ready") < heard.indexOf("1."));
+  assert.equal(coach.reps.length, 3);
+});
+
+test("walking about is not standing still", () => {
+  const walk = film([[10, 0], [5, 0]], curl).map(([t, points]) => [t, points.map((p) => ({ ...p, x: p.x + 60 * (t - 12) }))]);
+  const { heard } = run(walk);
+  assert.ok(!heard.includes("Ready"));
+});
+
+test("it says how to begin when you are in view but not in the starting position", () => {
+  const { heard } = run(film([[1, 90], [14, 90], [0.5, 0], [2, 0]], curl));
+  assert.deepEqual(heard.slice(3), ["Pick up the weight, then stand still with your arms straight down.", "Ready"]);
+});
+
+test("a shaky picture does not keep you waiting", () => {
+  const shaky = film([[13, 0]], curl).map(([t, points], n) => [t, n % 15 ? points : person({ bend: 100, lean: 20 })]);
+  assert.ok(run(shaky).heard.includes("Ready"));
+});
+
+test("picking up the weight after Ready is not a curl", () => {
+  const bow = (v) => person({ lean: 0.6 * v, bend: 0.6 * v });
+  const set = film([[12, 0], [1, 110], [0.6, 110], [1, 0], [0.5, 0]], bow), end = set.at(-1)[0];
+  const { coach } = run([...set, ...film([...times(2, REP(2)), [1, 0]], curl, { start: end })]);
+  assert.equal(coach.reps.length, 2);
+});
+
+test("standing about with loose arms, before picking up the weight, is not Ready", () => {
+  const { coach, heard } = run(film([[1, 45], [13, 45], [0.6, 115], [0.6, 45], [1, 0], [2, 0], ...times(2, REP(2)), [1, 0]], curl));
+  assert.deepEqual(heard.filter((w) => /^\d/.test(w)), ["1.", "2."]);
+  assert.equal(coach.reps.length, 2);
+});
+
+test("the countdown takes as long as you choose, or is left out", () => {
+  const ready = (countdown) => {
+    const spoken = [], shown = [];
+    let now = 0;
+    const coach = new Coach("curl", 1.5, { say: (w) => spoken.push([w, now]), chime: (k) => spoken.push([k, now]), show: (big) => shown.push(big) }, { countdown });
+    for (const [t, points] of film([[countdown + 3, 0]], curl)) coach.see((now = t), points, 720, 1280);
+    return { ticks: spoken.filter(([w]) => w === "tick").length, at: spoken.find(([w]) => w === "Ready")[1], first: shown[0] };
+  };
+  for (const seconds of [3, 5, 30]) {
+    const { ticks, at, first } = ready(seconds);
+    assert.equal(ticks, 3);
+    assert.equal(first, String(seconds));
+    assert.ok(Math.abs(at - seconds - 1) < 0.2, `${at}`);
+  }
+  const none = ready(0);
+  assert.equal(none.ticks, 0);
+  assert.ok(none.at < 1.2);
 });

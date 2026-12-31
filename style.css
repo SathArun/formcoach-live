@@ -10,9 +10,12 @@ p, summary { color: #b4bcc9; }
 label { display: block; margin: 14px 0 0; color: #b4bcc9; font-size: 14px; }
 select, button { display: block; width: 100%; min-height: 52px; margin-top: 6px; padding: 0 14px; border: 1px solid #343a45; border-radius: 12px; background: #262a32; color: #f0f2f5; font: inherit; }
 button { font-weight: 600; }
+button:disabled { opacity: 0.4; }
 button.main { min-height: 64px; margin-top: 20px; background: #2f7de0; border-color: #2f7de0; color: #fff; font-size: 20px; }
 .row { display: flex; gap: 8px; align-items: center; }
-.target button { width: 72px; font-size: 24px; }
+.target button { width: 48px; padding: 0; font-size: 24px; }
+.target output { font-size: 20px; white-space: nowrap; }
+.pair > div { flex: 1; min-width: 0; }
 output { flex: 1; text-align: center; font-size: 24px; font-weight: 700; }
 #tracked { margin: 6px 0 0; padding-left: 20px; color: #b4bcc9; }
 #tracked b, #sounds b { color: #f0f2f5; }

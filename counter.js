@@ -14,15 +14,16 @@ const ARMS = [SHOULDER, ELBOW, WRIST, HIP], LEGS = [SHOULDER, HIP, KNEE, ANKLE];
 // `stays`: true during the whole rep, or it was picking the weight up or putting it down.
 // `short`: part of the movement that may be missing, more where the weight hides the hand. `needs`: the joints that must be in view.
 // The names of the exercises are those of formcoach where it has the same one, so it knows what a saved video shows.
+// `start`: how to stand, sit or lie before the first rep. `begin`: what that needs besides `ready`; loose arms without a weight are more bent.
 // `settles`: between reps the body rests and drifts a little, which is not lowering yet.
 export const EXERCISES = {
-  curl: { name: "Bicep curl", target: 1.5, lowers: "back", least: 40, swing: 8, elbow: 20, hold: 0.35, ready: (b) => b.lean < 35 && b.bend < 60, over: (b) => b.bend < 70 },
-  row: { name: "One-arm row", lean: true, target: 1.5, lowers: "back", least: 40, swing: 14, hold: 0.35, ready: (b) => b.lean > 35 && b.bend < 70, over: (b) => b.bend < 80 },
-  rdl: { name: "Romanian deadlift", follows: "lean", target: 1.5, lowers: "out", least: 25, ready: (b) => b.lean < 30 && b.bend < 60, over: (b) => b.lean < 35 },
-  triceps: { name: "Triceps extension", target: 1.5, lowers: "out", least: 40, swing: 8, ready: (b) => b.lean < 45 && b.bend < 70 && b.handsUp, over: (b) => b.bend < 80 && b.handsUp },
-  pushup: { name: "Push-up", target: 1.0, lowers: "out", least: 40, hips: 5, ready: (b) => b.lean > 50 && b.bend < 60, over: (b) => b.lean > 45 && b.bend < 70 },
-  "squat-goblet": { name: "Goblet squat", follows: "knee", needs: LEGS, target: 1.0, lowers: "out", least: 50, depth: 8, settles: true, stays: (b) => b.low < 60, ready: (b) => b.lean < 35 && b.knee < 40, over: (b) => b.lean < 40 && b.knee < 50 },
-  "press-incline": { name: "Incline dumbbell press", follows: "low", target: 1.0, lowers: "out", least: 55, short: 0.3, settles: true, stays: (b) => b.lean > 30, ready: (b) => b.lean > 30 && b.bend < 60 && b.handsUp, over: (b) => b.lean > 30 && b.bend < 70 && b.handsUp },
+  curl: { name: "Bicep curl", target: 1.5, lowers: "back", least: 40, swing: 8, elbow: 20, hold: 0.35, start: "Pick up the weight, then stand still with your arms straight down", begin: (b) => b.bend < 35, stays: (b) => b.lean < 35, ready: (b) => b.lean < 35 && b.bend < 60, over: (b) => b.bend < 70 },
+  row: { name: "One-arm row", lean: true, target: 1.5, lowers: "back", least: 40, swing: 14, hold: 0.35, start: "Lean forward, let your arm hang straight and hold still", ready: (b) => b.lean > 35 && b.bend < 70, over: (b) => b.bend < 80 },
+  rdl: { name: "Romanian deadlift", follows: "lean", target: 1.5, lowers: "out", least: 25, start: "Stand up straight and hold still", ready: (b) => b.lean < 30 && b.bend < 60, over: (b) => b.lean < 35 },
+  triceps: { name: "Triceps extension", target: 1.5, lowers: "out", least: 40, swing: 8, start: "Hold the weight still above your head with your arms straight", ready: (b) => b.lean < 45 && b.bend < 70 && b.handsUp, over: (b) => b.bend < 80 && b.handsUp },
+  pushup: { name: "Push-up", target: 1.0, lowers: "out", least: 40, hips: 5, start: "Hold still at the top with your arms straight", ready: (b) => b.lean > 50 && b.bend < 60, over: (b) => b.lean > 45 && b.bend < 70 },
+  "squat-goblet": { name: "Goblet squat", follows: "knee", needs: LEGS, target: 1.0, lowers: "out", least: 50, depth: 8, settles: true, start: "Stand up straight and hold still", stays: (b) => b.low < 60, ready: (b) => b.lean < 35 && b.knee < 40, over: (b) => b.lean < 40 && b.knee < 50 },
+  "press-incline": { name: "Incline dumbbell press", follows: "low", target: 1.0, lowers: "out", least: 55, short: 0.3, settles: true, start: "Hold the weight still above you with your arms straight", stays: (b) => b.lean > 30, ready: (b) => b.lean > 30 && b.bend < 60 && b.handsUp, over: (b) => b.lean > 30 && b.bend < 70 && b.handsUp },
 };
 
 const SMOOTH = 0.06; // seconds

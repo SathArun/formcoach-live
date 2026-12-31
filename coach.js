@@ -1,10 +1,13 @@
 // What to say and when. Like the counter it knows nothing of the camera, so it can be tested on its own.
 
-import { Counter, EXERCISES, needed } from "./counter.js";
+import { Counter, EXERCISES, needed, posture } from "./counter.js";
 import { FAULTS, faultsOf, grade } from "./faults.js";
 
-const COUNTDOWN = 10; // seconds to walk into place
-const CLEAR = 1; // seconds the body has to be well in view before counting starts
+const COUNTDOWN = 10; // seconds to walk into place, unless chosen otherwise
+const STILL = 1; // seconds to hold still in the starting position before counting starts. Getting there looks like reps
+const CALM = 0.9; // part of the pictures of that time that has to agree, because the tracker is wrong now and then
+const SWAY = 0.15, BEND = 15; // how far the body (part of the torso) and what is measured (degrees) may move in that time
+const PATIENCE = 3; // seconds in view without holding still before saying how to begin
 const REMIND = 5; // seconds between two remarks about the view
 const OVER = 8; // seconds without movement, or without anyone in view, that end the set
 const BEAT = 0.5; // seconds between the ticks while the weight goes down
@@ -13,32 +16,48 @@ const WALK = 2; // seconds it takes at least to walk up and press Stop: a "rep" 
 
 const NAMES = { 11: "shoulders", 13: "elbows", 15: "hands", 23: "hips", 25: "knees", 27: "feet" };
 
+/** The side of the body that is seen best: 0 (left) or 1 (right). */
+const better = (points, rules) => (needed(rules).reduce((sum, n) => sum + points[n].visibility - points[n + 1].visibility, 0) >= 0 ? 0 : 1);
+
 /** What stops the body from being followed, or "" if nothing does. */
 export function trouble(points, width, height, rules = {}) {
   if (!points) return "I can't see you";
-  const joints = needed(rules), better = joints.reduce((sum, n) => sum + points[n].visibility - points[n + 1].visibility, 0) >= 0 ? 0 : 1; // the side seen best
-  for (const n of joints) {
-    const p = points[n + better];
+  const side = better(points, rules);
+  for (const n of needed(rules)) {
+    const p = points[n + side];
     if (p.x < 0 || p.x > width || p.y < 0 || p.y > height || p.visibility < 0.4) return `I can't see your ${NAMES[n]}`;
   }
   const [a, b, hip] = [points[11], points[12], points[23]];
-  if (Math.abs(a.x - b.x) > 0.6 * Math.hypot(a.x - hip.x, a.y - hip.y)) return "Turn sideways to the phone";
+  if (Math.abs(a.x - b.x) > 0.6 * Math.hypot(a.x - hip.x, a.y - hip.y)) return "Turn your body, not the phone, until I see you from the side. Left or right is fine";
   return "";
+}
+
+/** Whether the body held still in the position where a rep begins. `poses` are those of the last moments. */
+function still(poses, rules) {
+  const spread = (of) => {
+    const sorted = poses.map(of).sort((a, b) => a - b), cut = Math.round((1 - CALM) * sorted.length);
+    return sorted[sorted.length - 1 - cut] - sorted[cut];
+  };
+  const { torso } = poses.at(-1);
+  return poses.filter((pose) => rules.ready(pose) && (rules.begin?.(pose) ?? true)).length >= CALM * poses.length &&
+    spread((pose) => pose[rules.follows ?? "bend"]) <= BEND &&
+    ["x", "y", "hand"].every((key) => spread((pose) => pose[key]) <= SWAY * torso);
 }
 
 export class Coach {
   /** `say(words)`, `chime(kind)` and `show(big, cue, kind)` are called when there is something to tell. */
-  constructor(exercise, target, { say, chime, show }, { aloud = true, report = faultsOf(EXERCISES[exercise]), focus = null } = {}) {
+  constructor(exercise, target, { say, chime, show }, { aloud = true, report = faultsOf(EXERCISES[exercise]), focus = null, countdown = COUNTDOWN } = {}) {
     // `report`: the faults to look for. `focus`: the only one to talk about during the set, null for all.
     const watch = focus ? [focus] : report;
-    Object.assign(this, { target, say, chime, show, report, focus, watch });
+    Object.assign(this, { target, say, chime, show, report, focus, watch, countdown });
     this.aloud = aloud && watch.includes("fast"); // tick while the weight goes down
     this.film = []; // the joints of the last seconds, for the replay
     this.told = {}; // the rep at which each remark was last made
     this.counter = new Counter(exercise);
     this.stage = "countdown";
-    this.left = COUNTDOWN + 1;
+    this.left = countdown + 1;
     this.remarked = -REMIND;
+    this.poses = []; // of the last moments before counting starts
   }
 
   get reps() {
@@ -49,7 +68,7 @@ export class Coach {
   see(t, points, width, height) {
     this.began ??= t;
     if (this.stage === "countdown") return this.countDown(t);
-    if (this.stage === "checking") return this.check(t, trouble(points, width, height, this.counter.rules));
+    if (this.stage === "checking") return this.check(t, points, trouble(points, width, height, this.counter.rules));
     const rep = this.counter.see(t, points);
     if (points) this.film.push({ t, points });
     if (rep) {
@@ -66,7 +85,7 @@ export class Coach {
   }
 
   countDown(t) {
-    const left = Math.ceil(COUNTDOWN - (t - this.began));
+    const left = Math.ceil(this.countdown - (t - this.began));
     if (left < this.left) {
       this.left = left;
       if (left > 0) this.show(String(left), "Get into place", "count");
@@ -76,24 +95,33 @@ export class Coach {
     return false;
   }
 
-  check(t, problem) {
+  check(t, points, problem) {
+    const { rules } = this.counter;
     if (problem) {
       this.clearSince = null;
-      if (t - this.remarked >= REMIND) {
-        this.remarked = t;
-        this.say(problem);
-        this.show(problem, "", "words");
-      }
+      this.poses = [];
+      this.remark(t, problem);
       return false;
     }
     this.clearSince ??= t;
-    if (t - this.clearSince >= CLEAR) {
+    const side = better(points, rules), hip = points[23 + side];
+    this.poses.push({ t, ...posture(points, side), x: hip.x, y: hip.y });
+    this.poses = this.poses.filter((pose) => pose.t >= t - STILL);
+    if (t - this.clearSince >= STILL && still(this.poses, rules)) {
       this.stage = "counting";
       this.moved = t;
       this.say("Ready");
       this.show("0", "Ready");
-    }
+    } else if (t - this.clearSince >= PATIENCE) this.remark(t, rules.start);
     return false;
+  }
+
+  /** Something to change before counting can start. */
+  remark(t, words) {
+    if (t - this.remarked < REMIND) return;
+    this.remarked = t;
+    this.say(`${words}.`);
+    this.show(words, "", "words");
   }
 
   /** A tick just before the target would only blur the chime. */
